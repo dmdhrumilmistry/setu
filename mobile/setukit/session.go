@@ -2,6 +2,8 @@ package setukit
 
 import (
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -75,6 +77,16 @@ type Listener interface {
 	// OnLog is diagnostic output, only with Config.Verbose. It never
 	// contains secrets.
 	OnLog(message string)
+
+	// Remote desktop shares (Ready.Desktop). The app draws them with the web
+	// client's own viewer (web/js/desktop.mjs), so these carry the protocol
+	// as is: OnScreen a binary screen update ("setu-screen", the format of
+	// internal/desktop), OnSound an audio packet, OnControl a JSON control
+	// frame for the viewer ("screen", "clipboard", "audio"). data is valid
+	// only during the call.
+	OnScreen(data []byte)
+	OnSound(data []byte)
+	OnControl(message string)
 }
 
 // Ready describes a live connection.
@@ -99,6 +111,12 @@ type Ready struct {
 	Resumed bool
 	// Resumable means the host lets this session be resumed after a drop.
 	Resumable bool
+	// Desktop: the share is a remote desktop, not a terminal. HostOS is the
+	// host's operating system (for keyboard conventions) and Audio whether
+	// it can send its sound.
+	Desktop bool
+	HostOS  string
+	Audio   bool
 }
 
 // Config configures a session.
@@ -135,6 +153,16 @@ const (
 	// over together, so a burst costs few calls into the UI.
 	maxBatch = 64 << 10
 )
+
+// desktopControls are the control frames a desktop viewer may send: input,
+// frame acknowledgements, and its view settings. Anything else the app's
+// page asks for is refused, so it cannot speak the login part of the
+// protocol.
+var desktopControls = map[string]bool{
+	proto.CtlAck: true, proto.CtlRefresh: true, proto.CtlQuality: true, proto.CtlPointer: true,
+	proto.CtlWheel: true, proto.CtlKey: true, proto.CtlText: true, proto.CtlClipboard: true,
+	proto.CtlClipboardGet: true, proto.CtlSelectDisplay: true, proto.CtlAudio: true,
+}
 
 var (
 	errNotConnected = errors.New("not connected")
@@ -173,6 +201,8 @@ type Session struct {
 	state      int
 	stateMsg   string
 	toldHidden bool // the host was told the client is in the background
+	lastFrame  uint32
+	sawFrame   bool
 }
 
 // NewSession prepares a session for an invite link (with its pairing code,
@@ -247,6 +277,43 @@ func (s *Session) Write(data []byte) error {
 		data = data[n:]
 	}
 	return nil
+}
+
+// SendControl sends a remote desktop viewer's control frame (JSON, as the
+// web client sends it). Only desktop messages are accepted, and each is
+// re-encoded from the protocol's own fields, so nothing else passes.
+func (s *Session) SendControl(message string) error {
+	var m proto.Control
+	if err := json.Unmarshal([]byte(message), &m); err != nil {
+		return err
+	}
+	if !desktopControls[m.T] {
+		return fmt.Errorf("%q is not a desktop control", m.T)
+	}
+	s.mu.Lock()
+	c := s.conn
+	s.mu.Unlock()
+	if c == nil {
+		return errNotConnected
+	}
+	return c.SendControl(m)
+}
+
+// RefreshScreen asks for the whole screen again: call it when the desktop
+// view appears (again). The host sends a frame only once the last one was
+// acknowledged, and frames that arrived while nothing showed them were not,
+// so the last one is acknowledged first.
+func (s *Session) RefreshScreen() {
+	s.mu.Lock()
+	c, id, saw := s.conn, s.lastFrame, s.sawFrame
+	s.mu.Unlock()
+	if c == nil || c.Kind != proto.KindDesktop {
+		return
+	}
+	if saw {
+		_ = c.SendControl(proto.Control{T: proto.CtlAck, Frame: id})
+	}
+	_ = c.SendControl(proto.Control{T: proto.CtlRefresh})
 }
 
 // Resize reports the terminal size; it is sent again after reconnecting.
@@ -567,6 +634,7 @@ func (s *Session) dial(token []byte, pos *int64) (*client.Conn, error) {
 		Timeout: joinTimeout,
 		// Reconnecting is done here, not by the client.
 		NoReconnect: true,
+		Desktop:     true,
 		Password:    s.ask(ctx, PromptPassword, "This share needs its password."),
 		PairingCode: s.ask(ctx, PromptPairing, "This device is new to the host. Enter the pairing code from `setu service pair`."),
 	}
@@ -651,6 +719,7 @@ func (s *Session) serve(c *client.Conn) result {
 		Role: c.Role, ViewOnly: c.Role != proto.RoleControl, Command: c.Cmd, Host: c.Host,
 		Verification: c.SAS, Auth: c.Auth, Approval: c.Approval,
 		Resumed: c.Resumed, Resumable: c.CanResume(),
+		Desktop: c.Kind == proto.KindDesktop, HostOS: c.HostOS, Audio: c.HasAudio,
 	}
 	s.emit(func(l Listener) { l.OnReady(ready) })
 
@@ -695,6 +764,16 @@ func (s *Session) serve(c *client.Conn) result {
 			if r, over := s.control(c, m); over {
 				return r
 			}
+		case b := <-c.Screen:
+			lastRx = time.Now()
+			if len(b) >= 5 && b[0] == 2 { // frame end: remember it for RefreshScreen
+				s.mu.Lock()
+				s.lastFrame, s.sawFrame = binary.LittleEndian.Uint32(b[1:5]), true
+				s.mu.Unlock()
+			}
+			s.emit(func(l Listener) { l.OnScreen(b) })
+		case b := <-c.Sound:
+			s.emit(func(l Listener) { l.OnSound(b) })
 		case <-ping.C:
 			now := time.Now()
 			frozen := now.Sub(lastTick) > 2*pingInterval
@@ -747,6 +826,11 @@ func (s *Session) control(c *client.Conn, m proto.Control) (result, bool) {
 	case proto.CtlInfo:
 		msg := m.Msg
 		s.emit(func(l Listener) { l.OnNotice(msg) })
+	case proto.CtlScreen, proto.CtlClipboard, proto.CtlAudio:
+		if b, err := json.Marshal(m); err == nil {
+			msg := string(b)
+			s.emit(func(l Listener) { l.OnControl(msg) })
+		}
 	}
 	return result{}, false
 }

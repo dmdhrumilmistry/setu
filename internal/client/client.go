@@ -45,6 +45,11 @@ type Options struct {
 	// client cannot read, such as one in a phone's secure hardware (the
 	// iOS app keeps its key in the Secure Enclave).
 	Signer DeviceSigner
+	// Desktop accepts remote desktop shares (`setu desktop`): the screen
+	// arrives on Conn.Screen, sound on Conn.Sound, and input goes out with
+	// Conn.SendControl. Without it, joining a desktop share fails, since a
+	// terminal cannot show one.
+	Desktop bool
 	// NoReconnect turns off reconnecting after a dropped connection.
 	NoReconnect bool
 }
@@ -125,6 +130,16 @@ type Conn struct {
 	Ctl             <-chan proto.Control // control frames after ready
 	Closed, Failed  <-chan struct{}
 
+	// A desktop share (Options.Desktop): Kind is proto.KindDesktop, HostOS
+	// the host's GOOS, HasAudio whether it can send its sound. Screen
+	// carries the binary screen updates (internal/desktop's wire format)
+	// and Sound the audio packets, while the client listens for it.
+	Kind     string
+	HostOS   string
+	HasAudio bool
+	Screen   <-chan []byte
+	Sound    <-chan []byte
+
 	// Resumed is set on a connection made by Resume when the output
 	// continues exactly where the previous connection stopped; otherwise
 	// the host replays its whole buffer and the screen should be cleared.
@@ -135,7 +150,11 @@ type Conn struct {
 }
 
 // CanResume reports whether the host gave this connection a resume token.
-func (c *Conn) CanResume() bool { return c.token != nil && c.hasPos }
+func (c *Conn) CanResume() bool {
+	// A desktop has no output stream to position in: the host repaints the
+	// whole screen for a resumed client instead.
+	return c.token != nil && (c.hasPos || c.Kind == proto.KindDesktop)
+}
 
 // Pos is the output stream position after every byte delivered on Out.
 func (c *Conn) Pos() int64 { return c.pos + c.p.recv.Load() }
@@ -198,6 +217,10 @@ func (c *Conn) SetHidden(hidden bool) error {
 // so a client can tell a live connection from a dead one at once instead
 // of waiting for ICE to notice. Only hosts that resume answer.
 func (c *Conn) Ping() error { return sendCtl(c.dc, proto.Control{T: proto.CtlPing}) }
+
+// SendControl sends a control frame, such as remote desktop input
+// (proto.CtlPointer, CtlKey, ...) or a frame acknowledgement (CtlAck).
+func (c *Conn) SendControl(m proto.Control) error { return sendCtl(c.dc, m) }
 
 // Write sends keystrokes (ignored by the host for view-only clients).
 func (c *Conn) Write(b []byte) error { return c.dc.Send(b) }
@@ -262,7 +285,7 @@ func dial(ctx context.Context, invite string, opt Options, rs *resumeState) (*Co
 		if rs != nil {
 			resumeID = secure.ResumeID(rs.token)
 		}
-		pc, err = signalNostr(sctx, inv.Secret, relays, resumeID, opt.Logf, debugf)
+		pc, err = signalNostr(sctx, inv.Secret, relays, resumeID, opt.Desktop, opt.Logf, debugf)
 	} else {
 		if rs != nil {
 			return nil, errors.New("a --manual share cannot be resumed")
@@ -288,6 +311,8 @@ type peerConn struct {
 	pc     *webrtc.PeerConnection
 	ctl    chan proto.Control
 	out    chan []byte
+	screen chan []byte // desktop: screen updates
+	sound  chan []byte // desktop: audio packets
 	opened chan *webrtc.DataChannel
 	closed chan struct{}
 	failed chan struct{}
@@ -299,8 +324,9 @@ type peerConn struct {
 // stop unblocks the data channel handlers of an abandoned connection.
 func (p *peerConn) stop() { p.once.Do(func() { close(p.done) }) }
 
-// newPeer uses exactly the ICE servers the host chose.
-func newPeer(ice []proto.ICEServer) (*peerConn, error) {
+// newPeer uses exactly the ICE servers the host chose. desktop accepts the
+// screen and sound channels of a desktop share.
+func newPeer(ice []proto.ICEServer, desktop bool) (*peerConn, error) {
 	pc, err := rtc.NewPeer(ice)
 	if err != nil {
 		return nil, err
@@ -309,6 +335,8 @@ func newPeer(ice []proto.ICEServer) (*peerConn, error) {
 		pc:     pc,
 		ctl:    make(chan proto.Control, 16),
 		out:    make(chan []byte, 256),
+		screen: make(chan []byte, 64),
+		sound:  make(chan []byte, 32),
 		opened: make(chan *webrtc.DataChannel, 1),
 		closed: make(chan struct{}),
 		failed: make(chan struct{}),
@@ -316,7 +344,34 @@ func newPeer(ice []proto.ICEServer) (*peerConn, error) {
 	}
 	var failOnce, closeOnce sync.Once
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		if dc.Label() != proto.DataChannelLabel {
+		switch {
+		case desktop && dc.Label() == proto.ScreenChannelLabel:
+			// The host sends a frame only after the last one was
+			// acknowledged, so waiting here cannot pile frames up.
+			dc.OnMessage(func(m webrtc.DataChannelMessage) {
+				if m.IsString {
+					return
+				}
+				select {
+				case p.screen <- append([]byte(nil), m.Data...):
+				case <-p.done:
+				}
+			})
+			return
+		case desktop && dc.Label() == proto.AudioChannelLabel:
+			// Sound is real time: a packet the app is too slow for is dropped,
+			// never queued.
+			dc.OnMessage(func(m webrtc.DataChannelMessage) {
+				if m.IsString {
+					return
+				}
+				select {
+				case p.sound <- append([]byte(nil), m.Data...):
+				default:
+				}
+			})
+			return
+		case dc.Label() != proto.DataChannelLabel:
 			dc.Close()
 			return
 		}
@@ -361,7 +416,7 @@ func signalManual(ctx context.Context, offerCode string, opt Options) (*peerConn
 	if offer.Type != proto.SigOffer {
 		return nil, errors.New("code is not an offer")
 	}
-	pc, err := newPeer(offer.ICE)
+	pc, err := newPeer(offer.ICE, opt.Desktop)
 	if err != nil {
 		return nil, err
 	}
@@ -381,7 +436,7 @@ func signalManual(ctx context.Context, offerCode string, opt Options) (*peerConn
 	return pc, nil
 }
 
-func signalNostr(ctx context.Context, secretStr string, relays []string, resumeID string, logf, debugf func(string, ...any)) (*peerConn, error) {
+func signalNostr(ctx context.Context, secretStr string, relays []string, resumeID string, desktop bool, logf, debugf func(string, ...any)) (*peerConn, error) {
 	sec, err := secure.ParseSecret(secretStr)
 	if err != nil {
 		return nil, err
@@ -442,7 +497,7 @@ func signalNostr(ctx context.Context, secretStr string, relays []string, resumeI
 			gotOffer.Do(func() {
 				go func() {
 					debugf("received offer, answering")
-					pc, err := newPeer(m.ICE)
+					pc, err := newPeer(m.ICE, desktop)
 					if err != nil {
 						finish(result{err: err})
 						return
@@ -554,7 +609,8 @@ func handshake(ctx context.Context, p *peerConn, opt Options, rs *resumeState) (
 
 	// Handshake: hello -> auth -> ready.
 	var hello proto.Control
-	conn := &Conn{opt: opt, p: p, pc: pc, dc: dc, SAS: sas, Out: out, Ctl: ctl, Closed: closed, Failed: failed}
+	conn := &Conn{opt: opt, p: p, pc: pc, dc: dc, SAS: sas, Out: out, Ctl: ctl, Closed: closed, Failed: failed,
+		Screen: p.screen, Sound: p.sound}
 	for conn.Role == "" {
 		select {
 		case c := <-ctl:
@@ -607,9 +663,10 @@ func handshake(ctx context.Context, p *peerConn, opt Options, rs *resumeState) (
 					return nil, err
 				}
 			case proto.CtlReady:
-				if c.Kind == proto.KindDesktop {
+				if c.Kind == proto.KindDesktop && !opt.Desktop {
 					return nil, errors.New("this invite shares a remote desktop: open the browser link instead of using setu join")
 				}
+				conn.Kind, conn.HostOS, conn.HasAudio = c.Kind, c.OS, c.Audio
 				conn.Role, conn.Cmd, conn.Host, conn.Approval, conn.Auth = c.Role, c.Cmd, c.Host, c.Approval, c.Auth
 				conn.token, conn.Resumed = c.Resume, rs != nil && c.Resumed
 				if c.Pos != nil {
