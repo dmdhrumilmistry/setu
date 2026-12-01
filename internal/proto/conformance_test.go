@@ -27,7 +27,8 @@ func readJS(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	// Windows checkouts may have CRLF line endings.
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
 // protoConsts returns the string constants of proto.go whose names start
