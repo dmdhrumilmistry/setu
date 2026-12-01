@@ -114,6 +114,8 @@ func shipped(f string) bool {
 func shippedApp(f string) bool {
 	switch f {
 	case "mobile/go.mod", "mobile/go.sum", "ios/project.yml",
+		// The web viewer the apps run for remote desktops (and its styles).
+		"web/js/desktop.mjs", "web/js/keymap.mjs", "web/js/audio.mjs", "web/js/upload.mjs", "web/style.css",
 		"android/build.gradle.kts", "android/settings.gradle.kts", "android/gradle.properties",
 		"android/app/build.gradle.kts", "android/app/proguard-rules.pro":
 		return true
@@ -121,7 +123,8 @@ func shippedApp(f string) bool {
 	if strings.HasPrefix(f, "mobile/setukit/") {
 		return strings.HasSuffix(f, ".go") && !strings.HasSuffix(f, "_test.go")
 	}
-	return strings.HasPrefix(f, "android/app/src/main/") || strings.HasPrefix(f, "ios/Setu/")
+	return strings.HasPrefix(f, "android/app/src/main/") || strings.HasPrefix(f, "ios/Setu/") ||
+		strings.HasPrefix(f, "mobile/desktop/")
 }
 
 // next computes the release after last (empty: none yet) for these commit

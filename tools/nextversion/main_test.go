@@ -24,6 +24,7 @@ func TestNext(t *testing.T) {
 		{"android app fix", "v1.0.0", []string{"fix(android): redraw"}, []string{"android/app/src/main/java/x/TerminalActivity.kt"}, "auto", "v1.0.1"},
 		{"ios app fix", "v1.0.0", []string{"fix(ios): x"}, []string{"ios/Setu/UI/SessionView.swift"}, "auto", "v1.0.1"},
 		{"mobile core", "v1.0.0", []string{"fix(mobile): x"}, []string{"mobile/setukit/session.go"}, "auto", "v1.0.1"},
+		{"desktop viewer the apps run", "v1.0.0", []string{"fix(desktop): x"}, []string{"web/js/desktop.mjs"}, "auto", "v1.0.1"},
 		{"app tests and ci only", "v1.0.0", []string{"test: emulator"}, []string{"android/test/emulator.sh", "android/app/src/debug/x.kt", "ios/SetuTests/T.swift", "mobile/setukit/session_test.go", ".github/workflows/android.yml"}, "auto", ""},
 		{"manual minor", "v1.0.0", nil, nil, "minor", "v1.1.0"},
 		{"manual patch with no changes", "v1.0.0", nil, nil, "patch", "v1.0.1"},
