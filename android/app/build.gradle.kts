@@ -1,0 +1,147 @@
+import java.security.MessageDigest
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+// The release tag (v1.2.3) names the app's version; local builds are 0.0.0.
+val setuVersion: String = (System.getenv("SETU_VERSION") ?: "v0.0.0").removePrefix("v")
+val setuVersionCode: Int = setuVersion.substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
+    .let { (it + listOf(0, 0, 0)).take(3) }
+    .let { (maj, min, patch) -> 1 + maj * 1_000_000 + min * 1_000 + patch }
+
+android {
+    namespace = "io.github.dmdhrumilmistry.setu"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "io.github.dmdhrumilmistry.setu"
+        minSdk = 30
+        targetSdk = 36
+        versionCode = setuVersionCode
+        versionName = setuVersion
+    }
+
+    // Release builds are signed only in CI, with the keystore from the
+    // repository's secrets (see android/README.md). Without it a release
+    // build stays unsigned.
+    val keystore = System.getenv("SETU_ANDROID_KEYSTORE")
+    if (keystore != null && file(keystore).exists()) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("SETU_ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("SETU_ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("SETU_ANDROID_KEY_PASSWORD")
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/*.version")
+    }
+
+    lint {
+        // The Go core is a prebuilt AAR; lint the app's own code strictly.
+        abortOnError = true
+        warningsAsErrors = false
+        // Lint runs in CI (lintDebug); a lint finding must not stop a release.
+        checkReleaseBuilds = false
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+/**
+ * Copies the terminal (xterm.js) from web/vendor into the app's assets, after
+ * checking each file against web/vendor/SHA256SUMS: the app ships exactly
+ * the reviewed, pinned files the web client does, or does not build.
+ */
+abstract class VendorTerminalAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val vendor: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = vendor.get().asFile
+        val sums = dir.resolve("SHA256SUMS").readLines()
+            .map { it.trim().split(Regex("\\s+")) }
+            .filter { it.size == 2 }
+            .associate { (sum, name) -> name.removePrefix("*") to sum }
+        val out = outputDir.get().asFile.resolve("terminal/vendor")
+        out.deleteRecursively()
+        out.mkdirs()
+        for (name in listOf("xterm.mjs", "xterm.css", "addon-fit.mjs")) {
+            val bytes = dir.resolve(name).readBytes()
+            val got = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            check(got == sums[name]) { "web/vendor/$name does not match web/vendor/SHA256SUMS" }
+            out.resolve(name).writeBytes(bytes)
+        }
+    }
+}
+
+val vendorTerminalAssets = tasks.register<VendorTerminalAssets>("vendorTerminalAssets") {
+    vendor.set(rootProject.layout.projectDirectory.dir("../web/vendor"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(vendorTerminalAssets, VendorTerminalAssets::outputDir)
+    }
+}
+
+dependencies {
+    // The Go core (mobile/setukit), built by scripts/build-core.sh.
+    implementation(files("libs/setukit.aar"))
+
+    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.12.1")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    implementation("androidx.webkit:webkit:1.15.0")
+    implementation("androidx.biometric:biometric:1.1.0")
+    // biometric 1.1.0 would bring fragment 1.2.5, from before the activity APIs used here.
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
+    implementation("androidx.camera:camera-camera2:1.5.2")
+    implementation("androidx.camera:camera-lifecycle:1.5.2")
+    implementation("androidx.camera:camera-view:1.5.2")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    testImplementation("junit:junit:4.13.2")
+}

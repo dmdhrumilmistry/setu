@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The setu Android app's terminal: xterm.js (copied from web/vendor at
+     build time, checksum-verified) drawing output the app's native core
+     receives. It talks only to the app, through setuBridge. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="terminal.css">
+  <script type="module" src="terminal.mjs"></script>
+</head>
+<body>
+  <div id="term"></div>
+  <nav id="keys" class="keys" aria-label="Special keys">
+    <button data-key="esc">Esc</button>
+    <button data-key="tab">Tab</button>
+    <button data-key="ctrl" aria-pressed="false">Ctrl</button>
+    <button data-key="left" aria-label="Left">←</button>
+    <button data-key="up" aria-label="Up">↑</button>
+    <button data-key="down" aria-label="Down">↓</button>
+    <button data-key="right" aria-label="Right">→</button>
+    <button data-key="cc" aria-label="Control C">^C</button>
+    <button data-key="cd" aria-label="Control D">^D</button>
+    <button data-key="stab" aria-label="Shift Tab">⇧Tab</button>
+    <button data-key="pipe">|</button>
+    <button data-key="tilde">~</button>
+    <button data-key="slash">/</button>
+    <button data-key="dash">-</button>
+  </nav>
+</body>
+</html>

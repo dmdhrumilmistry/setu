@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TLS only, with the system's CAs only (never user-installed ones). The
+     relays carry only end-to-end encrypted signaling, but TLS hides from the
+     network whose events the phone fetches. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
