@@ -111,7 +111,7 @@ jobs:
           Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &
           sleep 2
           DISPLAY=:99 xclock -geometry 500x500+390+150 > /dev/null 2>&1 &
-          DISPLAY=:99 nohup "$RUNNER_TEMP/setu" desktop --headless --link-file "$RUNNER_TEMP/desk-link" \
+          DISPLAY=:99 nohup "$RUNNER_TEMP/setu" desktop --link-file "$RUNNER_TEMP/desk-link" \
             > "$RUNNER_TEMP/desk.log" 2>&1 &
           for i in $(seq 1 30); do [ -s "$RUNNER_TEMP/desk-link" ] && break; sleep 1; done
           test -s "$RUNNER_TEMP/desk-link"
