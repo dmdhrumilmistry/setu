@@ -79,13 +79,13 @@ final class SessionController {
         name = host.name
         self.settings = settings
         self.manager = manager
-        let options = TerminalOptions(
-            scrollback: 5000,
-            // The host decides what images it sends: keep their memory small.
-            kittyImageCacheLimitBytes: 16 * 1024 * 1024
-        )
         terminal = TerminalView(frame: CGRect(x: 0, y: 0, width: 390, height: 640),
-                                font: Self.font(settings.fontSize), options: options)
+                                font: Self.font(settings.fontSize))
+        let t = terminal.getTerminal()
+        t.options.scrollback = 5000
+        // The host decides what images it sends: keep their memory small.
+        t.options.kittyImageCacheLimitBytes = 16 * 1024 * 1024
+        t.resetToInitialState() // applies the options
         terminal.nativeBackgroundColor = UIColor(red: 0x0b / 255, green: 0x0e / 255, blue: 0x14 / 255, alpha: 1)
         terminal.nativeForegroundColor = UIColor(red: 0xd8 / 255, green: 0xde / 255, blue: 0xe9 / 255, alpha: 1)
         terminal.keyboardAppearance = .dark

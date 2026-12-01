@@ -88,7 +88,7 @@ jobs:
             -destination "id=$udid" \
             -resultBundlePath build/Tests.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log |
-            { grep -E 'error:|warning: .*(isolat|Sendable)|Test (Case|Suite).*(passed|failed)|\*\* ' || true; }
+            { grep -E 'error:|warning: .*(isolat|Sendable)|[Tt]est.*(passed|failed)|^\s+(Testing|Plugin)|\*\* ' || true; }
       - name: device build (unsigned)
         working-directory: ios
         run: |

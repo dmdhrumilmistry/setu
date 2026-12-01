@@ -25,7 +25,9 @@ settings:
 packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
-    exactVersion: 1.20.0
+    # The newest release without a build plugin: Xcode makes a person trust
+    # each package plugin, and the app needs none.
+    exactVersion: 1.10.1
 
 targets:
   Setu:
