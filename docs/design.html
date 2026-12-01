@@ -309,6 +309,17 @@ tab-scoped and gone when the tab closes, expires an hour after the page was
 last active, and is cleared on exit, error, give-up and <strong>Leave</strong>. A restored
 page resumes without <code>pos</code>, so the host replays its whole buffer onto the new
 terminal.</p>
+<h3 id="one-protocol-for-every-client">One protocol for every client</h3>
+<p>The browser (<code>web/js</code>) and the phone apps join the same way: the apps' Go
+core is <code>internal/client</code>, the code <code>setu join</code> uses, and for remote desktops
+the apps run the web client's own viewer (<code>web/js/desktop.mjs</code> with
+<code>keymap.mjs</code> and <code>audio.mjs</code>, in the page <code>mobile/desktop</code> shared by both
+apps). The core passes the desktop channels through unchanged and accepts
+from that page only desktop control frames, re-encoded from
+<code>proto.Control</code>. <code>internal/proto</code>'s conformance tests fail when the
+JavaScript uses a message type, field, channel label or binary constant that
+the Go code does not define, or when the apps' desktop page lacks an element
+the viewer needs.</p>
 <p>The Android app holds its connections in a foreground service, so they stay
 up in the background; it still sends <code>visibility</code>, so a connection that drops
 there gets the hour-long grace, and it resumes kept tokens if Android stopped
@@ -522,6 +533,7 @@ key bar and a compose box.</li>
       <li class="l3"><a href="#manual-signaling---manual">Manual signaling (--manual)</a></li>
       <li class="l3"><a href="#data-channel-setu-reliable-and-ordered">Data channel (&#34;setu&#34;, reliable and ordered)</a></li>
       <li class="l3"><a href="#reconnecting">Reconnecting</a></li>
+      <li class="l3"><a href="#one-protocol-for-every-client">One protocol for every client</a></li>
       <li class="l2"><a href="#remote-desktop">Remote desktop</a></li>
       <li class="l3"><a href="#sound">Sound</a></li>
       <li class="l2"><a href="#file-upload">File upload</a></li>

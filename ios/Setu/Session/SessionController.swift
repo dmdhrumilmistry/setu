@@ -73,6 +73,12 @@ final class SessionController {
     private let settings: Settings
     @ObservationIgnored private var lastBellAlert = Date.distantPast
     @ObservationIgnored var isVisible = false
+    /// The remote desktop view, made when the share turns out to be one. It
+    /// outlives the screen, like the terminal.
+    @ObservationIgnored private(set) lazy var desktop = DesktopWebView(controller: self)
+    @ObservationIgnored private var desktopMade = false
+    /// The host's last "screen" message: a desktop view that starts later needs it first.
+    @ObservationIgnored private var lastScreen: String?
 
     init(host: Host, link: String, resumeToken: Data?, settings: Settings, manager: SessionManager) throws {
         hostID = host.id
@@ -178,7 +184,12 @@ final class SessionController {
     }
 
     func handleReady(_ r: ReadyInfo) {
+        let reconnected = ready != nil
         ready = r
+        if r.desktop {
+            desktopMade = true
+            if reconnected { desktop.reconnected() }
+        }
         prompt = nil
         manager?.connected(self, r)
     }
@@ -205,6 +216,39 @@ final class SessionController {
     }
 
     func handleNotice(_ msg: String) { notice = msg }
+
+    // MARK: Remote desktop (main thread)
+
+    func handleScreen(_ data: Data) {
+        // Frames that no view shows are not acknowledged: the host waits,
+        // and repaints everything when a view attaches (desktopAttached).
+        guard desktopMade, desktop.isShowing else {
+            if !isVisible { hasUnseenOutput = true }
+            return
+        }
+        desktop.screen(data)
+    }
+
+    func handleSound(_ data: Data) {
+        if desktopMade, desktop.isShowing { desktop.sound(data) }
+    }
+
+    func handleControl(_ json: String) {
+        if json.contains("\"t\":\"screen\"") { lastScreen = json }
+        if desktopMade, desktop.isShowing { desktop.control(json) }
+    }
+
+    /// The desktop viewer started: give it the screen layout, then ask the
+    /// host for the whole screen.
+    func desktopAttached() {
+        if let s = lastScreen { desktop.control(s) }
+        session?.refreshScreen()
+    }
+
+    /// A control frame from the desktop viewer; the core sends only desktop messages.
+    func sendControl(_ json: String) {
+        try? session?.sendControl(json)
+    }
 
     // MARK: Terminal events (main thread)
 

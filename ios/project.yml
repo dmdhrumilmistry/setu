@@ -35,6 +35,18 @@ targets:
     platform: iOS
     sources:
       - path: Setu
+      # The remote desktop screen: the page shared with the Android app and
+      # the web client's own viewer it runs (web/js: desktop.mjs, keymap.mjs,
+      # audio.mjs, upload.mjs; web/style.css), served from the bundle by
+      # DesktopWebView. Taking them from the web client keeps one protocol.
+      - path: ../mobile/desktop
+        type: folder
+        buildPhase: resources
+      - path: ../web/js
+        type: folder
+        buildPhase: resources
+      - path: ../web/style.css
+        buildPhase: resources
     dependencies:
       - package: SwiftTerm
       # gomobile builds a static framework: link it, do not embed it.

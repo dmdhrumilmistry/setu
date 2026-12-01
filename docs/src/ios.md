@@ -58,6 +58,17 @@ this phone in without one.
 Up to eight terminals can be open at once. Each keeps its screen while you
 move between them or leave the app.
 
+## Remote desktops
+
+Invites from `setu desktop` open the remote computer's screen instead of a
+terminal. The app shows it with the same viewer as the web client, so
+everything in [Remote desktop](desktop.md#using-it) works the same: tap to
+click, drag with one finger to drag, press and hold to right-click, drag
+with two fingers to scroll, **Keyboard** to type, **Send keys...** for shortcuts, the clipboard
+panel, display and quality switches, and the remote computer's sound when the
+host shares it. In the background it behaves like a terminal, and the screen repaints when
+you come back.
+
 ## In the background
 
 The command runs on your computer, not on the phone, so it never stops
@@ -123,5 +134,6 @@ allowed in iOS Settings, and that Background App Refresh is on for setu
 (Settings > General > Background App Refresh). iOS runs it less often for
 apps you rarely open.
 
-**A remote desktop link does not open**: the app joins terminals only. Open
-desktop links in Safari.
+**A remote desktop looks frozen after switching apps**: it repaints when
+the app is in front again. If it stays frozen, the computer may have stopped
+`setu desktop`; check the connection details.

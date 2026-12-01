@@ -8,6 +8,8 @@ on:
     paths:
       - ios/**
       - mobile/**
+      - web/js/**
+      - web/style.css
       - internal/client/**
       - internal/link/**
       - internal/nostr/**
@@ -21,6 +23,8 @@ on:
     paths:
       - ios/**
       - mobile/**
+      - web/js/**
+      - web/style.css
       - internal/client/**
       - internal/link/**
       - internal/nostr/**

@@ -18,6 +18,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.github.dmdhrumilmistry.setu.BuildConfig
+import io.github.dmdhrumilmistry.setu.session.DesktopSink
 import io.github.dmdhrumilmistry.setu.session.OutputSink
 import io.github.dmdhrumilmistry.setu.session.TerminalSession
 import java.io.ByteArrayInputStream
@@ -44,11 +45,14 @@ object TerminalWeb {
     private const val HOST = "appassets.androidplatform.net"
     const val ORIGIN = "https://$HOST"
     private const val PAGE = "$ORIGIN/assets/terminal/index.html"
+    /** The remote desktop page shared with the iOS app (mobile/desktop), running web/js/desktop.mjs. */
+    const val DESKTOP_PAGE = "$ORIGIN/assets/app/desktop/index.html"
 
     fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, onMessage: (JSONObject, JavaScriptReplyProxy) -> Unit): WebView {
+    /** desktop: open the remote desktop page (the host was a desktop last time) instead of the terminal. */
+    fun create(context: Context, desktop: Boolean, onMessage: (JSONObject, JavaScriptReplyProxy) -> Unit): WebView {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val assets = WebViewAssetLoader.Builder()
             .setDomain(HOST)
@@ -93,7 +97,7 @@ object TerminalWeb {
             }
             onMessage(m, reply)
         }
-        web.loadUrl(PAGE)
+        web.loadUrl(if (desktop) DESKTOP_PAGE else PAGE)
         return web
     }
 }
@@ -153,5 +157,43 @@ class WebSink(private val reply: JavaScriptReplyProxy) : OutputSink {
 
     private companion object {
         const val MAX_IN_FLIGHT = 8
+    }
+}
+
+/**
+ * Sends a remote desktop to the desktop page. Screen updates and sound go
+ * as binary messages (the first byte says which) where the WebView supports
+ * them, as base64 otherwise. No flow control is needed here: the host sends
+ * a frame only after the page acknowledged the last one.
+ */
+class WebDesktopSink(private val reply: JavaScriptReplyProxy) : DesktopSink {
+    private val main = Handler(Looper.getMainLooper())
+    private val binary = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
+    @Volatile var closed = false
+
+    fun send(message: JSONObject) {
+        val text = message.toString()
+        main.post { if (!closed) runCatching { reply.postMessage(text) } }
+    }
+
+    override fun screen(data: ByteArray) = post(TAG_SCREEN, "scr", data)
+    override fun sound(data: ByteArray) = post(TAG_SOUND, "snd", data)
+    override fun control(json: String) = send(JSONObject().put("t", "ctl").put("m", json))
+
+    @android.annotation.SuppressLint("RequiresFeature") // checked in binary
+    private fun post(tag: Byte, name: String, data: ByteArray) {
+        if (binary) {
+            val msg = ByteArray(data.size + 1)
+            msg[0] = tag
+            data.copyInto(msg, 1)
+            main.post { if (!closed) runCatching { reply.postMessage(msg) } }
+        } else {
+            send(JSONObject().put("t", name).put("d", Base64.encodeToString(data, Base64.NO_WRAP)))
+        }
+    }
+
+    private companion object {
+        const val TAG_SCREEN: Byte = 1
+        const val TAG_SOUND: Byte = 2
     }
 }

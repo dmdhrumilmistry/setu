@@ -78,12 +78,15 @@ import io.github.dmdhrumilmistry.setu.session.TerminalVisibility
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-/** One terminal, full screen. */
+/** One terminal or remote desktop, full screen. */
 class TerminalActivity : FragmentActivity() {
     private lateinit var app: SetuApp
     private lateinit var session: TerminalSession
     private lateinit var web: WebView
     private var sink: WebSink? = null
+    private var desktopSink: WebDesktopSink? = null
+    /** The WebView shows the remote desktop page, not the terminal. */
+    private var desktopPage = false
     /** The page's channel back, from its "ready": it outlives a stop, the page does not reload. */
     private var reply: androidx.webkit.JavaScriptReplyProxy? = null
     private var started = false
@@ -111,7 +114,8 @@ class TerminalActivity : FragmentActivity() {
             finish()
             return
         }
-        web = TerminalWeb.create(this, ::onPageMessage)
+        desktopPage = host.desktop == true || session.ready.value?.desktop == true
+        web = TerminalWeb.create(this, desktopPage, ::onPageMessage)
         setContent {
             SetuTheme {
                 SecureWindow(this)
@@ -151,6 +155,7 @@ class TerminalActivity : FragmentActivity() {
         val r = reply ?: return
         if (!started) return
         detach()
+        if (desktopPage) return attachDesktop(r)
         val s = WebSink(r)
         sink = s
         s.send(JSONObject().put("t", "font").put("size", app.prefs.value.fontSize))
@@ -164,6 +169,38 @@ class TerminalActivity : FragmentActivity() {
             it.close()
         }
         sink = null
+        desktopSink?.let {
+            session.detachDesktop(it)
+            it.closed = true
+        }
+        desktopSink = null
+    }
+
+    /** Starts the web viewer, then the host repaints the whole screen for it. */
+    private fun attachDesktop(r: androidx.webkit.JavaScriptReplyProxy) {
+        val s = WebDesktopSink(r)
+        desktopSink = s
+        val ready = session.ready.value
+        s.send(
+            JSONObject().put("t", "start").put("control", ready?.viewOnly == false)
+                .put("os", ready?.hostOS ?: "").put("audio", ready?.audio == true),
+        )
+        session.attachDesktop(s)
+    }
+
+    /** The share turned out to be a remote desktop: show the desktop page. */
+    fun showDesktop() {
+        if (desktopPage) return
+        desktopPage = true
+        detach()
+        reply = null
+        web.loadUrl(TerminalWeb.DESKTOP_PAGE)
+    }
+
+    /** The session reconnected: the viewer re-sends what the host forgot (its sound). */
+    fun desktopReconnected() {
+        desktopSink?.send(JSONObject().put("t", "reconnected"))
+        session.attachDesktop(desktopSink ?: return)
     }
 
     private fun onPageMessage(m: JSONObject, reply: androidx.webkit.JavaScriptReplyProxy) {
@@ -173,6 +210,9 @@ class TerminalActivity : FragmentActivity() {
                 attach()
             }
             "ack" -> sink?.ack()
+            // A control frame from the desktop viewer (input, frame acks);
+            // the core sends only desktop messages.
+            "ctl" -> session.sendControl(m.optString("m"))
             "in" -> type(m.optString("d"))
             // Mouse reports in some modes are bytes, sent as a binary string.
             "bin" -> session.write(m.optString("d").map { it.code.toByte() }.toByteArray())
@@ -243,6 +283,10 @@ private fun TerminalScreen(activity: TerminalActivity, session: TerminalSession,
     LaunchedEffect(settings.fontSize) { activity.send(JSONObject().put("t", "font").put("size", settings.fontSize)) }
     LaunchedEffect(ready?.viewOnly) { activity.send(JSONObject().put("t", "viewOnly").put("v", ready?.viewOnly == true)) }
     LaunchedEffect(settings.keepScreenOn) { web.keepScreenOn = settings.keepScreenOn }
+    val desktop = ready?.desktop == true
+    val connections by session.connections.collectAsStateWithLifecycle()
+    LaunchedEffect(desktop) { if (desktop) activity.showDesktop() }
+    LaunchedEffect(connections) { if (desktop && connections > 1) activity.desktopReconnected() }
     LaunchedEffect(notice) {
         if (notice != null) {
             delay(3000)
@@ -261,18 +305,22 @@ private fun TerminalScreen(activity: TerminalActivity, session: TerminalSession,
             Box {
                 IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), "More") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Paste") },
-                        enabled = phase == Phase.CONNECTED && ready?.viewOnly == false,
-                        onClick = { menu = false; activity.paste() },
-                    )
-                    DropdownMenuItem(text = { Text("Copy screen") }, onClick = {
-                        menu = false
-                        activity.send(JSONObject().put("t", "copyScreen"))
-                    })
+                    if (!desktop) {
+                        DropdownMenuItem(
+                            text = { Text("Paste") },
+                            enabled = phase == Phase.CONNECTED && ready?.viewOnly == false,
+                            onClick = { menu = false; activity.paste() },
+                        )
+                        DropdownMenuItem(text = { Text("Copy screen") }, onClick = {
+                            menu = false
+                            activity.send(JSONObject().put("t", "copyScreen"))
+                        })
+                    }
                     DropdownMenuItem(text = { Text("Connection details") }, onClick = { menu = false; details = true })
-                    DropdownMenuItem(text = { Text("Larger text") }, onClick = { app.prefs.update { it.copy(fontSize = it.fontSize + 1) } })
-                    DropdownMenuItem(text = { Text("Smaller text") }, onClick = { app.prefs.update { it.copy(fontSize = it.fontSize - 1) } })
+                    if (!desktop) {
+                        DropdownMenuItem(text = { Text("Larger text") }, onClick = { app.prefs.update { it.copy(fontSize = it.fontSize + 1) } })
+                        DropdownMenuItem(text = { Text("Smaller text") }, onClick = { app.prefs.update { it.copy(fontSize = it.fontSize - 1) } })
+                    }
                     DropdownMenuItem(text = { Text("Disconnect", color = Err) }, onClick = {
                         menu = false
                         app.sessions.close(session.hostId)
@@ -291,7 +339,7 @@ private fun TerminalScreen(activity: TerminalActivity, session: TerminalSession,
                     modifier = Modifier.align(Alignment.Center))
             }
         }
-        if (ready?.viewOnly == false && !phase.isOver) {
+        if (ready?.viewOnly == false && !desktop && !phase.isOver) {
             KeyRow(activity)
             InputBar(activity)
         }

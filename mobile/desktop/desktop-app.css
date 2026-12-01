@@ -1,0 +1,6 @@
+/* The desktop fills the app's view; the web page's chrome is not here. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { display: flex; flex-direction: column; }
+#screen-desk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* No fullscreen or file upload inside the app (the app is full screen already). */
+#desk-full, #desk-upload { display: none !important; }

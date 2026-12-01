@@ -183,6 +183,19 @@ last active, and is cleared on exit, error, give-up and **Leave**. A restored
 page resumes without `pos`, so the host replays its whole buffer onto the new
 terminal.
 
+### One protocol for every client
+
+The browser (`web/js`) and the phone apps join the same way: the apps' Go
+core is `internal/client`, the code `setu join` uses, and for remote desktops
+the apps run the web client's own viewer (`web/js/desktop.mjs` with
+`keymap.mjs` and `audio.mjs`, in the page `mobile/desktop` shared by both
+apps). The core passes the desktop channels through unchanged and accepts
+from that page only desktop control frames, re-encoded from
+`proto.Control`. `internal/proto`'s conformance tests fail when the
+JavaScript uses a message type, field, channel label or binary constant that
+the Go code does not define, or when the apps' desktop page lacks an element
+the viewer needs.
+
 The Android app holds its connections in a foreground service, so they stay
 up in the background; it still sends `visibility`, so a connection that drops
 there gets the hour-long grace, and it resumes kept tokens if Android stopped

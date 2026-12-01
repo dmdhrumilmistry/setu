@@ -132,6 +132,15 @@ is in the middle, so disconnect.</li>
 <li>View-only links show the terminal without a keyboard.</li>
 </ul>
 <p>Up to eight terminals can be open at once.</p>
+<h2 id="remote-desktops">Remote desktops</h2>
+<p>Invites from <code>setu desktop</code> open the remote computer's screen instead of a
+terminal. The app shows it with the same viewer as the web client, so
+everything in <a href="desktop.html#using-it">Remote desktop</a> works the same: tap to
+click, drag with one finger to drag, press and hold to right-click, drag
+with two fingers to scroll, <strong>Keyboard</strong> to type, <strong>Send keys...</strong> for shortcuts, the clipboard
+panel, display and quality switches, and the remote computer's sound when the
+host shares it. The connection stays in the background like a terminal's;
+the screen repaints when you come back.</p>
 <h2 id="in-the-background">In the background</h2>
 <p>Android lets an app keep working while it shows a notification, so the app
 keeps every open terminal connected for as long as it is open, with a
@@ -198,8 +207,9 @@ the screen off</strong>, and set setu to <strong>Unrestricted</strong> in batter
 <code>setu share</code> (or the service) is running, then tap the banner to try again.</p>
 <p><strong>&quot;Update Android System WebView&quot;</strong>: the terminal needs a WebView from 2020
 or later. Update it from the Play Store or your phone's app store.</p>
-<p><strong>A remote desktop link does not open</strong>: the app joins terminals only. Open
-desktop links in the browser.</p>
+<p><strong>A remote desktop looks frozen after switching apps</strong>: it repaints when
+the app is in front again. If it stays frozen, the computer may have stopped
+<code>setu desktop</code>; check the connection details.</p>
 
     </article>
     <nav class="pager" aria-label="Previous and next page">
@@ -217,6 +227,7 @@ desktop links in the browser.</p>
       <li class="l2"><a href="#installing">Installing</a></li>
       <li class="l2"><a href="#adding-a-computer">Adding a computer</a></li>
       <li class="l2"><a href="#using-the-terminal">Using the terminal</a></li>
+      <li class="l2"><a href="#remote-desktops">Remote desktops</a></li>
       <li class="l2"><a href="#in-the-background">In the background</a></li>
       <li class="l2"><a href="#security">Security</a></li>
       <li class="l2"><a href="#troubleshooting">Troubleshooting</a></li>

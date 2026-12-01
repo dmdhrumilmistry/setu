@@ -2,9 +2,10 @@
 # Runs the debug APK on an Android emulator against a real `setu share` over
 # the public relays, the way a person would use it, and saves screenshots
 # and the log to android/build/emulator/: the host list, the terminal with
-# live output, typing, and the terminal after the screen was off (output
-# must have kept coming). Fails if the app crashed or never showed output.
-# Needs: adb with one device, $APK, and the invite link in $LINK_FILE.
+# live output, typing, the terminal after the screen was off (output must
+# have kept coming), and a remote desktop. Fails if the app crashed.
+# Needs: adb with one device, $APK, the invite link in $LINK_FILE, and
+# optionally a `setu desktop` invite in $DESK_LINK_FILE.
 set -eu
 
 pkg=io.github.dmdhrumilmistry.setu
@@ -52,6 +53,16 @@ sleep 20
 adb shell input keyevent 224
 adb shell wm dismiss-keyguard || true
 shot 4-after-screen-off 5
+
+# A remote desktop (setu desktop on Xvfb, with a clock): the app switches to
+# the desktop page, the screen is drawn, and a tap is input for the host.
+if [ -n "${DESK_LINK_FILE:-}" ]; then
+  desk=$(head -n 1 "$DESK_LINK_FILE")
+  adb shell "am start -W -n $pkg/.DebugOpenActivity --es link '$desk' --es name 'CI desktop'"
+  shot 5-desktop 30
+  adb shell input tap $((w / 2)) $((h / 2))
+  shot 6-desktop-tap 5
+fi
 
 adb logcat -d > "$out/logcat.txt"
 dump > "$out/ui.xml" || true
