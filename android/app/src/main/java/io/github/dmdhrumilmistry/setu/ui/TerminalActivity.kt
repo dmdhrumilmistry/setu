@@ -12,6 +12,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +87,8 @@ class TerminalActivity : FragmentActivity() {
     /** The page's channel back, from its "ready": it outlives a stop, the page does not reload. */
     private var reply: androidx.webkit.JavaScriptReplyProxy? = null
     private var started = false
+    /** Ctrl from the key row: applies to the next key typed. */
+    val ctrl = androidx.compose.runtime.mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -165,7 +173,7 @@ class TerminalActivity : FragmentActivity() {
                 attach()
             }
             "ack" -> sink?.ack()
-            "in" -> if (!session.write(m.optString("d").toByteArray(Charsets.UTF_8))) web.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            "in" -> type(m.optString("d"))
             // Mouse reports in some modes are bytes, sent as a binary string.
             "bin" -> session.write(m.optString("d").map { it.code.toByte() }.toByteArray())
             "size" -> {
@@ -182,6 +190,25 @@ class TerminalActivity : FragmentActivity() {
 
     fun send(m: JSONObject) {
         sink?.send(m)
+    }
+
+    /** Sends keys to the computer, applying an armed Ctrl to a single key. */
+    fun type(keys: String) {
+        var d = keys
+        if (ctrl.value && d.length == 1) {
+            val c = d.uppercase()[0].code
+            if (c in 64..95) d = (c and 0x1f).toChar().toString()
+            ctrl.value = false
+        }
+        if (d.isEmpty()) return
+        if (!session.write(d.toByteArray(Charsets.UTF_8))) web.performHapticFeedback(HapticFeedbackConstants.REJECT)
+    }
+
+    /** A line from the input bar: sent with Enter; several lines as one bracketed paste. */
+    fun submit(text: String) {
+        ctrl.value = false
+        val body = if (text.contains('\n')) "\u001b[200~$text\u001b[201~" else text
+        type(body + "\r")
     }
 
     fun paste() {
@@ -223,7 +250,8 @@ private fun TerminalScreen(activity: TerminalActivity, session: TerminalSession,
         }
     }
 
-    Column(Modifier.fillMaxSize().background(TerminalBackground).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Surface(color = TerminalBackground, contentColor = Foreground, modifier = Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { activity.finish() }) { Icon(painterResource(R.drawable.ic_back), "Back") }
             Column(Modifier.weight(1f)) {
@@ -263,6 +291,11 @@ private fun TerminalScreen(activity: TerminalActivity, session: TerminalSession,
                     modifier = Modifier.align(Alignment.Center))
             }
         }
+        if (ready?.viewOnly == false && !phase.isOver) {
+            KeyRow(activity)
+            InputBar(activity)
+        }
+    }
     }
 
     prompt?.let { p -> PromptDialog(p, name, onSubmit = session::answer, onCancel = session::cancelPrompt) }
@@ -304,7 +337,7 @@ private fun Ended(phase: Phase, message: String, exitCode: Long?, onClose: () ->
     Surface(modifier.padding(24.dp).widthIn(max = 360.dp), shape = RoundedCornerShape(18.dp), color = Panel) {
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = if (phase == Phase.FAILED) Err else Ok)
-            if (message.isNotEmpty()) Text(message, color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+            if (phase == Phase.FAILED && message.isNotEmpty()) Text(message, color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = onClose) { Text("Close") }
                 Button(onClick = onRetry) { Text("Connect again") }
@@ -388,5 +421,94 @@ private fun Detail(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)
         Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Keys a phone keyboard lacks, as large buttons; scrolls sideways. */
+@Composable
+private fun KeyRow(activity: TerminalActivity) {
+    val ctrl by activity.ctrl
+    Row(
+        Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Key("Esc") { activity.type("\u001b") }
+        Key("Tab") { activity.type("\t") }
+        Key("Ctrl", active = ctrl) { activity.ctrl.value = !ctrl }
+        Key("↑") { activity.type("\u001b[A") }
+        Key("↓") { activity.type("\u001b[B") }
+        Key("←") { activity.type("\u001b[D") }
+        Key("→") { activity.type("\u001b[C") }
+        Key("^C") { activity.type("\u0003") }
+        Key("^D") { activity.type("\u0004") }
+        Key("^Z") { activity.type("\u001a") }
+        Key("^L") { activity.type("\u000c") }
+        Key("^R") { activity.type("\u0012") }
+        Key("⇧Tab") { activity.type("\u001b[Z") }
+        Key("Home") { activity.type("\u001b[H") }
+        Key("End") { activity.type("\u001b[F") }
+        Key("PgUp") { activity.type("\u001b[5~") }
+        Key("PgDn") { activity.type("\u001b[6~") }
+        for (c in listOf("|", "~", "/", "\\", "-", "_", "*", "&", ">", "$")) Key(c) { activity.type(c) }
+        Key("⌨") { activity.send(JSONObject().put("t", "focus")) }
+    }
+}
+
+@Composable
+private fun Key(label: String, active: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .widthIn(min = 48.dp)
+            .background(if (active) Accent else Color(0xFF1C2433), RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (active) TerminalBackground else Foreground,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/**
+ * Typing a command with the phone's own keyboard and its comforts, then
+ * Send: the text goes to the computer followed by Enter. An empty Send is
+ * just Enter. Tapping the terminal still types into it directly.
+ */
+@Composable
+private fun InputBar(activity: TerminalActivity) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val send = {
+        activity.submit(text)
+        text = ""
+    }
+    Row(
+        Modifier.fillMaxWidth().background(Panel).padding(start = 8.dp, end = 4.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text("Type a command", color = Muted) },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, color = Foreground),
+            maxLines = 4,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                autoCorrectEnabled = false,
+                capitalization = KeyboardCapitalization.None,
+                imeAction = ImeAction.Send,
+            ),
+            keyboardActions = KeyboardActions(onSend = { send() }),
+            modifier = Modifier.weight(1f),
+        )
+        Button(onClick = send, modifier = Modifier.padding(start = 6.dp).heightIn(min = 52.dp)) {
+            Text(if (text.isEmpty()) "Enter" else "Send")
+        }
     }
 }

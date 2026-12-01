@@ -43,8 +43,14 @@ devices lets this phone in without one.
 
 ## Using the terminal
 
-- A row of keys above the keyboard: Esc, Tab, Ctrl, the arrows, ^C, ^D,
-  Shift+Tab and a few symbols. Ctrl applies to the next key you type.
+- **Type a command** in the bar at the bottom with your phone's keyboard,
+  then tap **Send**: it goes to the computer followed by Enter (an empty
+  Send is just Enter). Several lines go as one paste. You can also tap the
+  terminal (or the ⌨ key) and type into it directly, which full-screen
+  programs like editors need.
+- Above it, a row of keys a phone keyboard lacks: Esc, Tab, Ctrl, the
+  arrows, ^C, ^D, ^Z, ^L, ^R, Home, End, Page Up and Down, and common
+  symbols. Swipe it sideways for more. Ctrl applies to the next key.
 - Swipe up and down to scroll back. In full-screen programs a swipe scrolls
   the program instead.
 - The **⋮** menu has **Paste** (bracketed when the program asks for it),
@@ -87,8 +93,9 @@ Alerts name the computer, never terminal output.
   generated in the Keystore (in StrongBox when the phone has one) and cannot
   leave it. **Settings > This device** shows its fingerprint, for `setu share
   --trust-device`, and where it is kept.
-- **Hidden terminals.** By default terminals do not appear in screenshots,
-  screen recordings or the recent apps screen (**Hide terminals**).
+- **Screenshots.** Screenshots work everywhere by default. Turn on **Hide
+  terminals** to keep terminals out of screenshots, screen recordings and the
+  recent apps screen.
   **Require unlock** asks for your fingerprint, face or screen lock when the
   app opens or comes back; terminals stay connected while it is locked.
 - **A sealed terminal page.** xterm.js runs in a WebView that loads only the
