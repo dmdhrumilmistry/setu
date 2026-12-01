@@ -125,7 +125,7 @@ jobs:
             MARKETING_VERSION="${v%%-*}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
           mkdir -p build/ipa/Payload "$RUNNER_TEMP/mobile"
-          cp -R build/Setu.xcarchive/Products/Applications/setu.app build/ipa/Payload/
+          cp -R build/Setu.xcarchive/Products/Applications/Setu.app build/ipa/Payload/
           (cd build/ipa && zip -qry "$RUNNER_TEMP/mobile/setu-${TAG}-ios-unsigned.ipa" Payload)
       - uses: actions/upload-artifact@v4
         with:

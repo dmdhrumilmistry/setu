@@ -1,7 +1,7 @@
 import CryptoKit
 import Setukit
 import XCTest
-@testable import setu
+@testable import Setu
 
 /// Each test uses its own Keychain service, removed afterwards, so tests
 /// never touch the app's real items.

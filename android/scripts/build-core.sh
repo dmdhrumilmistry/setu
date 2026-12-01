@@ -23,12 +23,15 @@ export PATH
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
 # -androidapi matches minSdk; -trimpath and stripped symbols keep build
-# machine paths out of the app.
+# machine paths out of the app. -checklinkname=0: pion lists network
+# interfaces on Android through github.com/wlynxg/anet (Android 11+ refuses
+# the netlink call the standard library makes), and anet reaches into the
+# net package with go:linkname, which the linker otherwise refuses.
 gomobile bind \
   -target android/arm64,android/arm,android/amd64 \
   -androidapi 30 \
   -trimpath \
-  -ldflags "-s -w" \
+  -ldflags "-s -w -checklinkname=0" \
   -o "$out" \
   ./setukit
 rm -f "$here/app/libs/setukit-sources.jar"

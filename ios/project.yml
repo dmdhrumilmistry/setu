@@ -43,7 +43,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dmdhrumilmistry.setu
-        PRODUCT_NAME: setu
         INFOPLIST_FILE: Setu/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
