@@ -1,0 +1,7 @@
+# Generated: `xcodegen generate` writes the project, scripts/build-core.sh
+# the Go core.
+/Setu.xcodeproj/
+/Frameworks/
+/build/
+/DerivedData/
+xcuserdata/

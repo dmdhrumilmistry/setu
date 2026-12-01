@@ -1,0 +1,73 @@
+name: android
+
+# The Android app (android/) and the Go core it shares with the iOS app.
+on:
+  push:
+    branches: [main]
+    paths:
+      - android/**
+      - mobile/**
+      - web/vendor/**
+      - internal/client/**
+      - internal/link/**
+      - internal/nostr/**
+      - internal/proto/**
+      - internal/rtc/**
+      - internal/secure/**
+      - go.mod
+      - go.sum
+      - .github/workflows/android.yml
+  pull_request:
+    paths:
+      - android/**
+      - mobile/**
+      - web/vendor/**
+      - internal/client/**
+      - internal/link/**
+      - internal/nostr/**
+      - internal/proto/**
+      - internal/rtc/**
+      - internal/secure/**
+      - go.mod
+      - go.sum
+      - .github/workflows/android.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Go core (gomobile)
+        run: android/scripts/build-core.sh
+      - name: build, unit tests and lint
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
+      - name: terminal page in Chromium
+        run: |
+          npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+          node android/test/terminal-page.mjs
+      - name: keep the debug APK and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setu-android-debug
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/reports/
+          retention-days: 7

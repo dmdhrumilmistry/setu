@@ -33,6 +33,7 @@ Start here to find where something lives, then open only the files you need (gre
 | [`internal/service`](#internal-service) | Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit... | internal/access, internal/audit, internal/control, internal/daemon, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/proc, internal/proto, internal/rtc, internal/secure, internal/update |
 | [`internal/tty`](#internal-tty) | Package tty contains small terminal helpers shared by host and client. |  |
 | [`internal/update`](#internal-update) | Package update installs setu releases in place. | internal/proc |
+| [`mobile/setukit`](#mobile-setukit) | Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile. | internal/client, internal/link, internal/proto, internal/secure |
 | [`tools/codemap`](#tools-codemap) | Command codemap writes docs/CODEMAP.md: a map of the code for people and coding agents, so a new session can find its way without reading the tree. |  |
 | [`tools/nextversion`](#tools-nextversion) | Command nextversion decides whether a commit should be released, and as which version. |  |
 | [`tools/releasesign`](#tools-releasesign) | Command releasesign makes and uses the ed25519 key that signs setu releases (SHA256SUMS.sig), which `setu upgrade` and the service verify. | internal/update |
@@ -103,9 +104,9 @@ Package audittest is an in-process OTLP/HTTP logs collector for tests.
 
 Package client joins a shared terminal from another terminal.
 
-Imported by: cmd/setu.
+Imported by: cmd/setu, mobile/setukit.
 
-- **client.go** — Package client joins a shared terminal from another terminal.<br>type Options, ErrDetached, ErrResumeRejected, Join, type Conn, Conn.CanResume, Conn.Pos, Conn.Resume, Conn.Write, Conn.Resize, Conn.Close, sendCtl, Dial, dial, peerConn.stop, newPeer, signalManual, signalNostr, handshake, Conn.attachTerminal, Conn.serve, Conn.ended, Conn.reconnect, drain, pipedNewlines
+- **client.go** — Package client joins a shared terminal from another terminal.<br>type Options, type DeviceSigner, Options.signer, ErrHostRejected, type HostError, HostError.Error, ErrDetached, ErrResumeRejected, Join, type Conn, Conn.CanResume, Conn.Pos, Conn.Resume, Conn.ResumeToken, DialResume, Conn.SetHidden, Conn.Ping, Conn.Write, Conn.Resize, Conn.Close, sendCtl, Dial, dial, peerConn.stop, newPeer, signalManual, signalNostr, handshake, Conn.attachTerminal, Conn.serve, Conn.ended, Conn.reconnect, drain, pipedNewlines
 - **device.go** — LocalInfo describes this device for the host's audit log.<br>LocalInfo, localZone, DeviceKeyPath, LoadDeviceKey, deviceID
 
 Tests:
@@ -235,7 +236,7 @@ Tests:
 
 Package link builds and parses invite links and copy/paste codes.
 
-Imported by: cmd/setu, internal/client, internal/host, internal/service.
+Imported by: cmd/setu, internal/client, internal/host, internal/service, mobile/setukit.
 
 - **link.go** — Package link builds and parses invite links and copy/paste codes.<br>DefaultWebURL, type Invite, Build, encodeOrdered, Parse, EncodeCode, DecodeCode
 
@@ -314,7 +315,7 @@ Tests:
 
 Package proto defines the wire messages exchanged during signaling and on the WebRTC data channel.
 
-Imported by: cmd/setu, internal/audit, internal/client, internal/dashboard, internal/host, internal/rtc, internal/service.
+Imported by: cmd/setu, internal/audit, internal/client, internal/dashboard, internal/host, internal/rtc, internal/service, mobile/setukit.
 
 - **proto.go** — Package proto defines the wire messages exchanged during signaling and on the WebRTC data channel.<br>Version, DataChannelLabel, ScreenChannelLabel, AudioChannelLabel, UploadChannelLabel, KindTerminal, KindDesktop, RoleControl, RoleView, SigHello, SigOffer, SigAnswer, SigReject, type ICEServer, type Signal, CtlHello, CtlAuth, CtlReady, CtlResize, CtlError, CtlExit, CtlInfo, CtlPing, CtlPong, CtlVisibility, CtlSecret, ErrResume, CtlScreen, CtlAck, CtlRefresh, CtlQuality, CtlPointer, CtlWheel, CtlKey, CtlText, CtlClipboard, CtlClipboardGet, CtlSelectDisplay, CtlAudio, CtlUpload, CtlUploadReady, CtlUploadDone, type DisplayInfo, AuthNone, AuthPassword, AuthDevice, AuthPairing, SecretPairing, type Control, ApprovalTrusted, ApprovalPrompt, ClientInfo.Sanitized, ClientInfo.Summary, type ClientInfo
 
@@ -337,7 +338,7 @@ Tests:
 
 Package secure holds the cryptographic primitives shared by the host, the terminal client and (mirrored in JavaScript) the static web client.
 
-Imported by: cmd/setu, internal/access, internal/audit, internal/client, internal/daemon, internal/dashboard, internal/host, internal/service.
+Imported by: cmd/setu, internal/access, internal/audit, internal/client, internal/daemon, internal/dashboard, internal/host, internal/service, mobile/setukit.
 
 - **device.go** — DeviceKey is a client's signing key.<br>type DeviceKey, NewDeviceKey, LoadOrCreateDeviceKey, DeviceKey.Public, DeviceKey.Fingerprint, DeviceTranscript, DeviceKey.Sign, VerifyDevice, DeviceFingerprint, NormalizeDeviceFingerprint
 - **device_unix.go**<br>checkKeyFileMode
@@ -410,11 +411,23 @@ Imported by: cmd/setu, internal/service, tools/releasesign.
 Tests:
 - update_test.go: TestNewer, TestApply, TestCheckBaseURL, TestReleaseKeysParse
 
+## mobile/setukit
+
+Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile.
+
+- **session.go** — States reported through Listener.OnState.<br>StateConnecting, StateConnected, StateReconnecting, StateSuspended, StateOffline, StateEnded, StateFailed, PromptPassword, PromptPairing, type Listener, type Ready, type Config, type Session, NewSession, Session.Start, Session.Write, Session.Resize, Session.SetBackground, Session.Suspend, Session.Kick, Session.SubmitSecret, Session.CancelPrompt, Session.Close, Session.State, Session.poke, Session.emit, Session.setState, Session.logf, Session.takeFlags, Session.run, Session.finish, Session.sleep, Session.waitKick, Session.dial, Session.ask, Session.serve, Session.control, Session.ended, Session.deliver, Session.drain, refused
+- **setukit.go** — Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile.<br>ProtocolVersion, type Invite, ParseInvite, DeviceFingerprint, checkPublicKey, checkRelay
+- **signer.go** — Signer is the app's device key, which it keeps where nothing can read it (the Secure Enclave on iOS, StrongBox or the TEE on Android).<br>type Signer, newSigner, signer.Public, signer.Sign
+- **tools.go** — gomobile bind needs golang.org/x/mobile/bind in this module; the tag keeps it out of every build.
+
+Tests:
+- session_test.go: TestParseInvite, TestSignerChecksSignatures, TestSessionLifecycle, TestSessionReconnectsAfterDrop, TestSessionStaleToken, TestSessionWrongPassword, TestSessionCancelPrompt, TestSessionPairingLink
+
 ## tools/codemap
 
 Command codemap writes docs/CODEMAP.md: a map of the code for people and coding agents, so a new session can find its way without reading the tree.
 
-- **main.go** — Command codemap writes docs/CODEMAP.md: a map of the code for people and coding agents, so a new session can find its way without reading the tree.<br>type file, type pkg, main, fatal, findRoot, generate, goPackages, type named, declNames, recvName, filePurpose, firstSentence, jsFile, sortedKeys, anchor, cell
+- **main.go** — Command codemap writes docs/CODEMAP.md: a map of the code for people and coding agents, so a new session can find its way without reading the tree.<br>type file, type pkg, main, fatal, findRoot, generate, goPackages, type named, declNames, recvName, filePurpose, firstSentence, jsFile, sortedKeys, anchor, cell, swiftFile, kotlinFile
 
 ## tools/nextversion
 
@@ -450,3 +463,43 @@ The web client (`web/js`, served from GitHub Pages) and the dashboard page (embe
 - **web/test/crypto.test.mjs** — Cross-checks web/js/crypto.mjs against the Go test vectors in internal/secure/secure_test.go.<br>FPA, FPB
 - **web/test/desktop-e2e.mjs** — Desktop end-to-end test: real Chromium -> web client -> nostr relay -> `setu desktop` sharing this machine's real screen (Windows, or X11: run it under xvfb-run on Linux).<br>hostClipboard, setHostClipboard, until, join_
 - **web/test/keymap.test.mjs** — Key mapping between Mac and PC keyboards: node --test web/test/keymap.test.mjs
+
+## Swift
+
+The iOS app (`ios/`, built with XcodeGen from `ios/project.yml`; `ios/README.md` has the layout). It links the Go core in `mobile/setukit` through gomobile.
+
+- **ios/Setu/App/SetuApp.swift** — The app's state: saved hosts, open sessions, settings, the lock.<br>type SetuApp, type AppModel, scenePhaseChanged, unlock, setRequireUnlock, type AppDelegate, application, userNotificationCenter, type RootView
+- **ios/Setu/Core/DeviceInfo.swift** — What the app tells hosts about itself, for their audit logs.<br>type DeviceInfo, installationID, config
+- **ios/Setu/Core/DeviceKey.swift** — This phone's device key: hosts remember a device by it, so a phone that proved a share's password (or a pairing code) once joins without it afterwards, and `setu share --trust-device` can approve it by its fingerprint.<br>type DeviceKey, loadOrCreate, reset, publicKey, signTranscript
+- **ios/Setu/Core/HostStore.swift** — A share saved in the app.<br>type Host, type HostStore, load, host, add, save, rename, remove, removeAll
+- **ios/Setu/Core/Keychain.swift** — A small wrapper over the Keychain's generic password items.<br>type Keychain, query, set, get, delete, accounts, deleteAll
+- **ios/Setu/Core/Settings.swift** — The user's preferences.<br>type Settings
+- **ios/Setu/Session/Background.swift** — Keeps the app running for the background time iOS grants after you leave it, and calls onEnding shortly before that time runs out.<br>type BackgroundKeeper, begin, tick, finish, end, type BackgroundRefresh, register, schedule, handle, type NetworkMonitor, start, update, type Notifier, requestPermission, post
+- **ios/Setu/Session/SessionBridges.swift** — Receives the Go core's events, on Go's threads, and hands them to the controller on the main thread in the order they came.<br>type ListenerBridge, onMain, onOutput, onState, onReady, onClear, onPrompt, onResumeToken, onExit, onNotice, onLog, type TerminalBridge, on, send, sizeChanged, setTerminalTitle, bell, clipboardCopy, clipboardRead, requestOpenLink, hostCurrentDirectoryUpdate, scrolled, iTermContent, rangeChanged, type ReadyInfo
+- **ios/Setu/Session/SessionController.swift** — Where a session stands, from the Go core's Setukit state.<br>type SessionPhase, type SecretPrompt, type SessionController, font, start, retry, rename, setBackground, suspend, kick, close, markSeen, setFontSize, answer, cancelPrompt, handleState, handleReady, handleOutput, handleClear, handlePrompt, handleResumeToken, handleExit, handleNotice, send, resized, titleChanged, bell, hostClipboard, openLink, paste
+- **ios/Setu/Session/SessionManager.swift** — Owns the open terminals and carries them through the app's life.<br>type SessionManager, loadDeviceKey, resetDeviceKey, controller, setPairingLink, open, retry, close, closeAll, forget, rename, restore, storeToken, connected, sessionOver, commandExited, bell, needsAttention, enterBackground, enterForeground, suspendAll, networkChanged, refresh, poll
+- **ios/Setu/UI/Common.swift** — The terminal background (the web client's --bg).<br>type StatusBadge, type PrivacyShield, type LockView
+- **ios/Setu/UI/HostListView.swift** — The saved computers.<br>type HostListView, type HostRow, type SessionScreen, open
+- **ios/Setu/UI/QRScannerView.swift** — Scans an invite's QR code with the camera.<br>type QRScannerView, type ScannerRepresentable, makeUIViewController, updateUIViewController, type ScannerController, viewDidLoad, viewDidLayoutSubviews, viewWillAppear, viewWillDisappear, metadataOutput
+- **ios/Setu/UI/SessionView.swift** — A terminal, full screen.<br>type SessionView, change, closeSession, capitalized, type BannerText, type EndedCard, type TerminalContainer, makeUIView, updateUIView, dismantleUIView, type TerminalHostView, attach, detach, layoutSubviews
+- **ios/Setu/UI/SettingsView.swift** — Preferences, this phone's device key, and how setu behaves in the background.<br>type SettingsView
+- **ios/Setu/UI/Sheets.swift** — Asks for the share's password or a pairing code.<br>type PromptSheet, submit, type SessionInfoView, type AddHostView, add
+- **ios/SetuTests/SetuTests.swift** — Each test uses its own Keychain service, removed afterwards, so tests never touch the app's real items.<br>scratchKeychain, type KeychainTests, testRoundTrip, type DeviceKeyTests, testSignsTheWayHostsVerify, type HostStoreTests, invite, testAddKeepsNoPairingCode, testSameShareUpdatesInsteadOfDuplicating, testRejectsBadLinks, type SettingsTests, testDefaultsAreSafe, type CoreBindingTests, testStatesMap
+
+## Kotlin
+
+The Android app (`android/`, Gradle; `android/README.md` has the layout). It links the same Go core through gomobile, and draws the terminal with `web/vendor`'s xterm.js (`android/app/src/main/assets/terminal`).
+
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/SetuApp.kt** — The app process: storage, open sessions, lifecycle and the lock.<br>type SetuApp, onCreate, onStart, onStop, unlocked
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/core/DeviceKey.kt** — This phone's device key: hosts remember a device by it, so a phone that proved a share's password (or a pairing code) once joins without it afterwards, and `setu share --trust-device` can approve it by its fingerprint.<br>type DeviceKey, publicKey, signTranscript, loadOrCreate, reset, generate, spec, uncompressedPoint, fixed32, derToRaw, byte, length, integer
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/core/Hosts.kt** — A share saved in the app.<br>type Host, type Vault, type HostRepository, load, update, sorted, host, add, save, rename, remove, token, keptTokenIds, setToken, type Settings, type Prefs, read, update
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/core/SecureStore.kt** — A file encrypted with an AES-256-GCM key that lives in the Android Keystore (in secure hardware where the phone has it) and cannot be exported.<br>type SecureStore, key, read, write, destroy
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/session/SessionRegistry.kt** — Owns the open terminals and carries them through the app's life.<br>type SessionRegistry, loadDeviceKey, resetDeviceKey, session, setPairingLink, open, retry, close, closeAll, forget, rename, restore, setForeground, watchNetwork, onCapabilitiesChanged, onLost, updateService, storeToken, connected, phaseChanged, commandExited, bell, needsAttention, alert, type TerminalVisibility
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/session/SessionService.kt** — Keeps the app running while terminals are open, with a notification that says so (Android's rule for working in the background).<br>type SessionService, onBind, onStartCommand, holdWakeLock, stop, onDestroy, update, type Notifications, createChannels, ongoing, alert
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/session/TerminalSession.kt** — Where a session stands, from the Go core's state.<br>type Phase, of, type ReadyInfo, type SecretPrompt, type OutputSink, reset, post, throttle, type OutputRing, append, clear, snapshot, type BellDetector, scan, type TerminalSession, start, rename, write, resize, answer, cancelPrompt, clearNotice, kick, setBackground, close, attach, detach, onOutput, onClear, onState, onReady, onPrompt, onResumeToken, onExit, onNotice, onLog, output
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/Common.kt** — Keeps the window out of screenshots, screen recordings and the recents screen while the setting is on (the default): terminals show secrets.<br>SetuTheme, StatusChip, SecureWindow, Locked, canLock, authenticate, onAuthenticationSucceeded
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/MainActivity.kt** — The saved computers, adding one, and settings.<br>type MainActivity, onCreate, onNewIntent, take, type Screen, Main, rememberOpenTerminal, HostsScreen, HostRow, AddScreen, add, SettingsScreen, Section, Toggle
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/Scan.kt** — Scans an invite's QR code.<br>ScanScreen, CameraPreview, decode
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/TerminalActivity.kt** — One terminal, full screen.<br>type TerminalActivity, onCreate, onStart, onStop, onDestroy, attach, detach, onPageMessage, send, paste, intent, TerminalScreen, Banner, Ended, PromptDialog, DetailsDialog, Detail
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/TerminalWeb.kt** — The terminal is drawn by xterm.js, the same pinned, checksummed copy the web client uses (web/vendor), in a WebView locked down to it: - pages come only from the app's own assets, through WebViewAssetLoader on its htt...<br>type TerminalWeb, supported, create, shouldInterceptRequest, shouldOverrideUrlLoading, type WebSink, send, send, reset, post, ack, throttle, close
+- **android/app/src/test/java/io/github/dmdhrumilmistry/setu/CoreTest.kt** — The Keystore signs in DER; hosts verify r||s (P1363), as the JDK's P1363 format does.<br>type SignatureFormatTest, derToRawMatchesP1363, fixed32PadsAndTrims, rejectsGarbage, type OutputRingTest, keepsEverythingUntilFull, dropsOldestAndStartsAtALine, type BellDetectorTest, bells, aBellRings, aTitleIsNotABell

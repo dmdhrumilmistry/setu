@@ -172,6 +172,60 @@ func generate(root string) ([]byte, error) {
 			p("\n")
 		}
 	}
+
+	p("\n## Swift\n\nThe iOS app (`ios/`, built with XcodeGen from `ios/project.yml`; `ios/README.md` has the layout). It links the Go core in `mobile/setukit` through gomobile.\n\n")
+	var swift []string
+	for _, dir := range []string{"ios/Setu", "ios/SetuTests"} {
+		_ = filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".swift") {
+				swift = append(swift, path)
+			}
+			return nil
+		})
+	}
+	sort.Strings(swift)
+	for _, m := range swift {
+		f, err := swiftFile(m)
+		if err != nil {
+			return nil, err
+		}
+		rel, _ := filepath.Rel(root, m)
+		p("- **%s**", filepath.ToSlash(rel))
+		if f.purpose != "" {
+			p(" — %s", f.purpose)
+		}
+		if len(f.decls) > 0 {
+			p("<br>%s", strings.Join(f.decls, ", "))
+		}
+		p("\n")
+	}
+
+	p("\n## Kotlin\n\nThe Android app (`android/`, Gradle; `android/README.md` has the layout). It links the same Go core through gomobile, and draws the terminal with `web/vendor`'s xterm.js (`android/app/src/main/assets/terminal`).\n\n")
+	var kotlin []string
+	for _, dir := range []string{"android/app/src/main/java", "android/app/src/test/java"} {
+		_ = filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".kt") {
+				kotlin = append(kotlin, path)
+			}
+			return nil
+		})
+	}
+	sort.Strings(kotlin)
+	for _, m := range kotlin {
+		f, err := kotlinFile(m)
+		if err != nil {
+			return nil, err
+		}
+		rel, _ := filepath.Rel(root, m)
+		p("- **%s**", filepath.ToSlash(rel))
+		if f.purpose != "" {
+			p(" — %s", f.purpose)
+		}
+		if len(f.decls) > 0 {
+			p("<br>%s", strings.Join(f.decls, ", "))
+		}
+		p("\n")
+	}
 	return w.Bytes(), nil
 }
 
@@ -187,11 +241,12 @@ func goPackages(root string) ([]*pkg, error) {
 		if d.IsDir() {
 			// Other Go modules (tools/docsgen, the Rust migration's spike
 			// harnesses), the Rust tree, dot dirs and test data are not
-			// part of setu's own packages.
+			// part of setu's own packages. The mobile apps' core is its own
+			// module only to keep gomobile out of the setu binary's.
 			if rel != "." && (strings.HasPrefix(d.Name(), ".") || rel == "web" || rel == "rust" || d.Name() == "testdata" || d.Name() == "node_modules") {
 				return filepath.SkipDir
 			}
-			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil && rel != "." {
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil && rel != "." && rel != "mobile" {
 				return filepath.SkipDir
 			}
 			return nil
@@ -414,3 +469,91 @@ func anchor(s string) string {
 }
 
 func cell(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
+
+var swiftDecl = regexp.MustCompile(`^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|public|internal|open|final|nonisolated|static|override|mutating)\s+)*(class|struct|enum|protocol|extension|func)\s+([A-Za-z_][A-Za-z0-9_.]*)`)
+
+// swiftFile describes a Swift file: its purpose is the first doc comment
+// (///), its declarations the types (as "type X") and functions it defines.
+func swiftFile(path string) (*file, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	f := &file{}
+	var doc []string
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		t := sc.Text()
+		if c, ok := strings.CutPrefix(strings.TrimSpace(t), "///"); ok {
+			if f.purpose == "" {
+				doc = append(doc, strings.TrimSpace(c))
+			}
+			continue
+		}
+		if f.purpose == "" && len(doc) > 0 {
+			f.purpose = firstSentence(strings.Join(doc, " "))
+		}
+		doc = doc[:0]
+		m := swiftDecl.FindStringSubmatch(t)
+		if m == nil {
+			continue
+		}
+		switch {
+		case m[2] == "func":
+			f.decls = append(f.decls, m[3])
+		case m[1] == "" && m[2] != "extension":
+			f.decls = append(f.decls, "type "+m[3])
+		}
+	}
+	return f, sc.Err()
+}
+
+var kotlinDecl = regexp.MustCompile(`^(\s*)(?:@[\w.:]+(?:\([^)]*\))?\s+)*(?:(?:private|internal|public|protected|override|abstract|open|final|data|sealed|enum|inline|suspend|companion|inner|value|annotation)\s+)*(class|object|interface|fun)\s+(?:<[^>]*>\s*)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)`)
+
+// kotlinFile describes a Kotlin file: its purpose is the first KDoc
+// comment's first sentence, its declarations the top-level types (as
+// "type X") and the functions it defines.
+func kotlinFile(path string) (*file, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	f := &file{}
+	var doc []string
+	inDoc := false
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		t := strings.TrimSpace(sc.Text())
+		if !inDoc && strings.HasPrefix(t, "/**") {
+			inDoc = true
+			t = strings.TrimPrefix(t, "/**")
+		}
+		if inDoc {
+			end := strings.Contains(t, "*/")
+			t = strings.TrimSpace(strings.TrimPrefix(strings.SplitN(t, "*/", 2)[0], "*"))
+			if f.purpose == "" && t != "" {
+				doc = append(doc, t)
+			}
+			if end {
+				inDoc = false
+				if f.purpose == "" && len(doc) > 0 {
+					f.purpose = firstSentence(strings.Join(doc, " "))
+				}
+			}
+			continue
+		}
+		m := kotlinDecl.FindStringSubmatch(sc.Text())
+		if m == nil {
+			continue
+		}
+		switch {
+		case m[2] == "fun":
+			f.decls = append(f.decls, m[3])
+		case m[1] == "":
+			f.decls = append(f.decls, "type "+m[3])
+		}
+	}
+	return f, sc.Err()
+}

@@ -31,7 +31,111 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The phone apps, attached to the same release for quick installation.
+  # They are best effort: if either fails, the release still goes out
+  # (installed copies of setu update from it) without that app.
+  android:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.SETU_ANDROID_KEYSTORE }}
+        run: |
+          # An APK must always be signed with the same key, or installed apps
+          # cannot update to it: never publish one signed with a throwaway key.
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::no SETU_ANDROID_KEYSTORE secret: this release has no Android app (see android/README.md)"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.skip != '1'
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        if: steps.key.outputs.skip != '1'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-java@v5
+        if: steps.key.outputs.skip != '1'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.key.outputs.skip != '1'
+        with:
+          cache-disabled: true # a release builds from nothing a pull request wrote
+      - name: Go core (gomobile)
+        if: steps.key.outputs.skip != '1'
+        run: android/scripts/build-core.sh
+      - name: signed APK
+        if: steps.key.outputs.skip != '1'
+        working-directory: android
+        env:
+          SETU_VERSION: ${{ env.TAG }}
+          SETU_ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
+          SETU_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SETU_ANDROID_KEYSTORE_PASSWORD }}
+          SETU_ANDROID_KEY_ALIAS: ${{ secrets.SETU_ANDROID_KEY_ALIAS }}
+          SETU_ANDROID_KEY_PASSWORD: ${{ secrets.SETU_ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -f "$apk" || { echo "::error::the release APK was not signed"; exit 1; }
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --verbose --print-certs "$apk"
+          mkdir -p "$RUNNER_TEMP/mobile"
+          cp "$apk" "$RUNNER_TEMP/mobile/setu-${TAG}-android.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.skip != '1'
+        with:
+          name: mobile-android
+          path: ${{ runner.temp }}/mobile/*.apk
+          retention-days: 3
+
+  ios:
+    runs-on: macos-26
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: brew install xcodegen
+      - name: Go core (gomobile)
+        run: ios/scripts/build-core.sh
+      - name: unsigned IPA (for sideloading tools, which sign it with your Apple ID)
+        working-directory: ios
+        run: |
+          xcodegen generate
+          v=${TAG#v}
+          xcodebuild archive -project Setu.xcodeproj -scheme Setu -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Setu.xcarchive \
+            MARKETING_VERSION="${v%%-*}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet
+          mkdir -p build/ipa/Payload "$RUNNER_TEMP/mobile"
+          cp -R build/Setu.xcarchive/Products/Applications/Setu.app build/ipa/Payload/
+          (cd build/ipa && zip -qry "$RUNNER_TEMP/mobile/setu-${TAG}-ios-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-ios
+          path: ${{ runner.temp }}/mobile/*.ipa
+          retention-days: 3
+
   build:
+    needs: [android, ios]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -47,9 +151,17 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test -count=1 ./...
+      - name: the phone apps (when they built)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: mobile-*
+          path: dist
+          merge-multiple: true
       - name: build
         run: |
-          mkdir dist
+          mkdir -p dist
+          echo "phone apps: $(cd dist && ls 2>/dev/null | tr '\n' ' ')"
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe
             GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \

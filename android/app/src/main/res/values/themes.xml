@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind Compose: dark, like the terminal, so nothing flashes. -->
+    <style name="Theme.Setu" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/terminal_background</item>
+        <item name="android:statusBarColor">@color/terminal_background</item>
+        <item name="android:navigationBarColor">@color/terminal_background</item>
+    </style>
+    <color name="terminal_background">#FF0B0E14</color>
+    <color name="accent">#FF7DD3FC</color>
+</resources>

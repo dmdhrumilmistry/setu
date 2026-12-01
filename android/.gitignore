@@ -1,0 +1,10 @@
+# Generated: scripts/build-core.sh writes the Go core, Gradle the rest.
+/app/libs/
+/build/
+/app/build/
+/.gradle/
+/.kotlin/
+/local.properties
+*.jks
+*.keystore
+/.idea/

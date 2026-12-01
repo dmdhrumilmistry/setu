@@ -183,6 +183,19 @@ last active, and is cleared on exit, error, give-up and **Leave**. A restored
 page resumes without `pos`, so the host replays its whole buffer onto the new
 terminal.
 
+The Android app holds its connections in a foreground service, so they stay
+up in the background; it still sends `visibility`, so a connection that drops
+there gets the hour-long grace, and it resumes kept tokens if Android stopped
+the process. The iOS app (`mobile/setukit` over `internal/client`) uses the same messages.
+It sends `visibility` when the app moves to or from the background, and, a few
+seconds before iOS suspends it, closes its connection on purpose so the host
+starts the hour-long grace at once instead of waiting for ICE to fail. It keeps
+`{invite, token}` in the Keychain and, after iOS terminated it, resumes without
+`pos` (full replay). Background app refresh resumes and closes each kept
+session now and then, which restarts the grace period. When it returns to the
+foreground or the network path changes, it pings and resumes if no answer
+arrives within 4 s, rather than waiting the 15 s that marks a silent host dead.
+
 ## Remote desktop
 
 `setu desktop` reuses signaling, the handshake and admission unchanged. The

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>iPhone and iPad app - setu docs</title>
+<meta name="description" content="The setu app joins shares from an iPhone or iPad, like the browser client, but keeps your session when you switch apps, lock the phone or change networks. A ...">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/theme.js"></script>
+<script src="assets/docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="26" height="26"><span>setu</span><small>docs</small></a>
+  <div class="search" role="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input id="search" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false">
+    <kbd class="search-key" aria-hidden="true">/</kbd>
+    <ul id="search-results" class="search-results" role="listbox" aria-label="Search results" hidden></ul>
+  </div>
+  <nav class="toplinks" aria-label="Site">
+    <a href="../">Web client</a>
+    <a href="https://github.com/dmdhrumilmistry/setu">GitHub</a>
+  </nav>
+  <button class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+    <svg class="sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <svg class="moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+  </button>
+</header>
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation">
+    <div class="nav-section">
+      <p class="nav-title">Get started</p>
+      <ul>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="install.html">Install</a></li>
+        <li><a href="quickstart.html">Quick start</a></li>
+      </ul>
+    </div>
+    <div class="nav-section">
+      <p class="nav-title">Guides</p>
+      <ul>
+        <li><a href="sharing.html">Sharing a terminal</a></li>
+        <li><a href="joining.html">Joining a session</a></li>
+        <li><a href="ios.html" aria-current="page">iPhone and iPad app</a></li>
+        <li><a href="android.html">Android app</a></li>
+        <li><a href="desktop.html">Remote desktop</a></li>
+        <li><a href="claude-code.html">Claude Code from your phone</a></li>
+        <li><a href="service.html">Always-on service</a></li>
+        <li><a href="dashboard.html">Dashboard</a></li>
+        <li><a href="audit.html">Audit logging</a></li>
+      </ul>
+    </div>
+    <div class="nav-section">
+      <p class="nav-title">Administration</p>
+      <ul>
+        <li><a href="mdm.html">MDM and managed policy</a></li>
+        <li><a href="security.html">Security model</a></li>
+      </ul>
+    </div>
+    <div class="nav-section">
+      <p class="nav-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="troubleshooting.html">Troubleshooting and FAQ</a></li>
+        <li><a href="design.html">Design and protocol</a></li>
+      </ul>
+    </div>
+    
+  </nav>
+  <div class="scrim" id="scrim" hidden></div>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1 id="iphone-and-ipad-app">iPhone and iPad app</h1>
+<p>The setu app joins shares from an iPhone or iPad, like the browser client,
+but keeps your session when you switch apps, lock the phone or change
+networks. A browser tab loses its connection in all three cases.</p>
+<p>The app is built from this repository (<code>ios/</code>). It joins with the same Go code
+as <code>setu join</code>, so passwords, device keys, pairing, verification codes and
+resuming work exactly as described in <a href="joining.html">Joining a session</a> and the
+<a href="security.html">Security model</a>.</p>
+<h2 id="getting-the-app">Getting the app</h2>
+<p>There is no App Store listing yet. Two ways to install it:</p>
+<p><strong>From a release.</strong> Every <a href="https://github.com/dmdhrumilmistry/setu/releases">release</a>
+has <code>setu-vX.Y.Z-ios-unsigned.ipa</code>. iOS installs only apps signed for your
+device, so install it with a sideloading tool such as AltStore or
+Sideloadly, which signs it with your own Apple ID. With a free Apple ID the
+signature lasts seven days, and the tool renews it; a paid developer account
+lasts a year. The IPA's SHA-256 is in the release's signed <code>SHA256SUMS</code>.</p>
+<p><strong>From source</strong>, on a Mac with Xcode: follow
+<a href="https://github.com/dmdhrumilmistry/setu/blob/main/ios/README.md">ios/README.md</a>
+(<code>ios/scripts/build-core.sh</code>, then <code>xcodegen generate</code> in <code>ios/</code>), set your
+Apple developer team and a bundle identifier you own, then run it on your
+phone or archive it for TestFlight.</p>
+<h2 id="adding-a-computer">Adding a computer</h2>
+<p>On the computer, start a share as usual (<code>setu share</code>, or <code>setu service link &lt;profile&gt;</code> for the always-on service), then in the app tap <strong>+</strong> and either
+scan the QR code or paste the link. Give the computer a name and tap <strong>Add</strong>.</p>
+<p>The app keeps the link in the iOS Keychain, on this phone only: it is never
+synced to iCloud or included in backups. The pairing link that <code>setu service pair</code> prints carries a one-time code,
+and pairs the phone on its first connection. The code is then used up, so the app keeps only the link without
+it.</p>
+<p>Tap a computer to open its terminal. The first time, the share may ask for its
+password or a pairing code. After that, a computer that remembers devices lets
+this phone in without one.</p>
+<h2 id="using-the-terminal">Using the terminal</h2>
+<ul>
+<li>The keyboard has a row of extra keys above it: Esc, Ctrl, Tab and the
+arrows. Ctrl applies to the next key you type.</li>
+<li>Touch and hold to select text, then copy it. <strong>Paste</strong> is in the <strong>⋯</strong> menu;
+it uses bracketed paste when the program asks for it, so a shell does not run
+pasted lines one by one.</li>
+<li><strong>⋯ &gt; Connection details</strong> shows the <strong>verification code</strong>. Compare it with
+the code <code>setu share</code> prints for your connection. If they differ, someone is
+in the middle, so disconnect.</li>
+<li><strong>⋯ &gt; Text size</strong> changes the font. The screen stays on while a terminal is
+open (Settings &gt; Keep the screen on).</li>
+<li>View-only links show the terminal without a keyboard.</li>
+</ul>
+<p>Up to eight terminals can be open at once. Each keeps its screen while you
+move between them or leave the app.</p>
+<h2 id="in-the-background">In the background</h2>
+<p>The command runs on your computer, not on the phone, so it never stops
+because of what the phone does. What the app manages is your connection to it.</p>
+<p>iOS does not let an app hold a network connection open indefinitely after you
+leave it. setu has no server that could wake the app, so it works within
+those limits:</p>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You switch to another app or lock the phone</td>
+<td>The terminal stays connected for as long as iOS allows (usually about 30 seconds). Coming back within that time, nothing was interrupted.</td>
+</tr>
+<tr>
+<td>Background time runs out</td>
+<td>The app tells the computer it is going away and closes the connection. The computer holds the session for <strong>an hour</strong> (ten minutes for a client that was not in the background).</td>
+</tr>
+<tr>
+<td>You come back</td>
+<td>The app reconnects at once, without a password or approval, and the computer sends only the output you missed. If more output came than it keeps (the last 256 KiB), the screen is redrawn from what it kept.</td>
+</tr>
+<tr>
+<td>iOS checks in on the app (background app refresh)</td>
+<td>The app reconnects for a few seconds, which restarts the computer's hour, and can notify you that a command finished or rang the terminal bell. iOS decides how often this happens, based on how often you use the app, and it happens less often in Low Power Mode.</td>
+</tr>
+<tr>
+<td>iOS terminated the app meanwhile</td>
+<td>The next launch resumes your sessions and redraws their screens.</td>
+</tr>
+<tr>
+<td>Wi-Fi changes to mobile data, or back</td>
+<td>The app notices the change and checks the connection at once, then resumes it if the old path died.</td>
+</tr>
+</tbody>
+</table>
+<p>To be told when a command finishes, turn on <strong>Settings &gt; In the background &gt;
+Alerts</strong>. Alerts name the computer, never terminal output, because they appear
+on the lock screen.</p>
+<p>If you are away for longer than the computer holds the session (an hour with
+no background refresh in between), the app joins again when you come back.
+A computer that remembers this phone lets it straight back in, and the
+command, which kept running, is still there.</p>
+<h2 id="security">Security</h2>
+<ul>
+<li><strong>Keychain only.</strong> Invite links, resume tokens and the device key's handle
+are stored in the Keychain as &quot;this device only, after first unlock&quot;. They
+are never in iCloud Keychain, backups or files. Settings are the only thing
+in app preferences.</li>
+<li><strong>Device key in the Secure Enclave.</strong> The key hosts recognise this phone by is
+created inside the Secure Enclave and can only be used there. <strong>Settings &gt;
+This device</strong> shows its fingerprint, for <code>setu share --trust-device</code>. <strong>Make a
+new device key</strong> makes every computer treat the phone as new.</li>
+<li><strong>Nothing on screen when you are away.</strong> The app switcher shows a cover, not
+your terminal. <strong>Require Face ID</strong> asks for Face ID or the passcode when the
+app opens or comes back. Sessions stay connected while the app is locked.</li>
+<li><strong>Clipboard.</strong> Programs on the computer can set the phone's clipboard
+(OSC 52) only if you allow it in Settings. Text set that way stays on this
+phone (no Universal Clipboard) and is cleared after two minutes. The
+computer can never read the phone's clipboard.</li>
+<li><strong>Links.</strong> Tapping a link in the terminal opens only <code>http</code> and <code>https</code>
+links.</li>
+<li><strong>Relays.</strong> The app accepts only <code>wss://</code> relays, as the web client does.</li>
+<li><strong>No server, no tracking.</strong> The app talks to the relays named in the link and
+to your computer, nothing else. It collects no data.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p><strong>&quot;Cannot reach the computer&quot;</strong>: the computer is not answering. Check that
+<code>setu share</code> (or the service) is still running and that the phone has a
+network connection, then tap the banner to try again.</p>
+<p><strong>Asked for the password again after a long time away</strong>: the computer
+stopped holding the session (more than an hour without a check-in, or the
+share restarted). Shares started with <code>--password-every-join</code> always ask.</p>
+<p><strong>Background alerts never arrive</strong>: check that notifications for setu are
+allowed in iOS Settings, and that Background App Refresh is on for setu
+(Settings &gt; General &gt; Background App Refresh). iOS runs it less often for
+apps you rarely open.</p>
+<p><strong>A remote desktop link does not open</strong>: the app joins terminals only. Open
+desktop links in Safari.</p>
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="joining.html"><span>Previous</span>Joining a session</a>
+      <a class="next" href="android.html"><span>Next</span>Android app</a>
+    </nav>
+    <footer class="footer">
+      <a href="https://github.com/dmdhrumilmistry/setu/edit/main/docs/src/ios.md">Edit this page on GitHub</a>
+      <span>setu is open source. Peer-to-peer terminal sharing with no server of your own.</span>
+    </footer>
+  </main>
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul>
+      <li class="l2"><a href="#getting-the-app">Getting the app</a></li>
+      <li class="l2"><a href="#adding-a-computer">Adding a computer</a></li>
+      <li class="l2"><a href="#using-the-terminal">Using the terminal</a></li>
+      <li class="l2"><a href="#in-the-background">In the background</a></li>
+      <li class="l2"><a href="#security">Security</a></li>
+      <li class="l2"><a href="#troubleshooting">Troubleshooting</a></li>
+    </ul>
+  </aside>
+</div>
+</body>
+</html>

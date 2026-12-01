@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Android app - setu docs</title>
+<meta name="description" content="The setu Android app joins shares from a phone or tablet, like the browser client, but keeps your terminals connected when you switch apps, turn the screen off ...">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/theme.js"></script>
+<script src="assets/docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn nav-toggle" id="nav-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="26" height="26"><span>setu</span><small>docs</small></a>
+  <div class="search" role="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input id="search" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false">
+    <kbd class="search-key" aria-hidden="true">/</kbd>
+    <ul id="search-results" class="search-results" role="listbox" aria-label="Search results" hidden></ul>
+  </div>
+  <nav class="toplinks" aria-label="Site">
+    <a href="../">Web client</a>
+    <a href="https://github.com/dmdhrumilmistry/setu">GitHub</a>
+  </nav>
+  <button class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+    <svg class="sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <svg class="moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+  </button>
+</header>
+<div class="layout">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation">
+    <div class="nav-section">
+      <p class="nav-title">Get started</p>
+      <ul>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="install.html">Install</a></li>
+        <li><a href="quickstart.html">Quick start</a></li>
+      </ul>
+    </div>
+    <div class="nav-section">
+      <p class="nav-title">Guides</p>
+      <ul>
+        <li><a href="sharing.html">Sharing a terminal</a></li>
+        <li><a href="joining.html">Joining a session</a></li>
+        <li><a href="ios.html">iPhone and iPad app</a></li>
+        <li><a href="android.html" aria-current="page">Android app</a></li>
+        <li><a href="desktop.html">Remote desktop</a></li>
+        <li><a href="claude-code.html">Claude Code from your phone</a></li>
+        <li><a href="service.html">Always-on service</a></li>
+        <li><a href="dashboard.html">Dashboard</a></li>
+        <li><a href="audit.html">Audit logging</a></li>
+      </ul>
+    </div>
+    <div class="nav-section">
+      <p class="nav-title">Administration</p>
+      <ul>
+        <li><a href="mdm.html">MDM and managed policy</a></li>
+        <li><a href="security.html">Security model</a></li>
+      </ul>
+    </div>
+    <div class="nav-section">
+      <p class="nav-title">Reference</p>
+      <ul>
+        <li><a href="cli.html">CLI reference</a></li>
+        <li><a href="troubleshooting.html">Troubleshooting and FAQ</a></li>
+        <li><a href="design.html">Design and protocol</a></li>
+      </ul>
+    </div>
+    
+  </nav>
+  <div class="scrim" id="scrim" hidden></div>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1 id="android-app">Android app</h1>
+<p>The setu Android app joins shares from a phone or tablet, like the browser
+client, but keeps your terminals connected when you switch apps, turn the
+screen off or move between Wi-Fi and mobile data. A browser tab loses its
+connection in all three cases.</p>
+<p>It joins with the same Go code as <code>setu join</code>, so passwords, device keys,
+pairing, verification codes and resuming work exactly as described in
+<a href="joining.html">Joining a session</a> and the <a href="security.html">Security model</a>. It
+needs Android 11 or later.</p>
+<h2 id="installing">Installing</h2>
+<p>Every <a href="https://github.com/dmdhrumilmistry/setu/releases">release</a> has a
+signed APK, <code>setu-vX.Y.Z-android.apk</code>:</p>
+<ol>
+<li>Open the release on the phone and download the APK.</li>
+<li>Open it. Android asks you to allow installing apps from your browser (or
+file manager) the first time; allow it for this install.</li>
+<li>Later releases install over it the same way and keep your saved
+computers.</li>
+</ol>
+<p>To check the download first, compare its SHA-256 with the release's
+<code>SHA256SUMS</code>, which is signed with the same key <code>setu upgrade</code> verifies.</p>
+<h2 id="adding-a-computer">Adding a computer</h2>
+<p>On the computer, start a share as usual (<code>setu share</code>, or <code>setu service link &lt;profile&gt;</code> for the always-on service), then in the app tap <strong>+</strong> and either
+scan the QR code, tap <strong>Paste</strong>, or use <strong>Share &gt; setu</strong> from your camera or
+browser. Give it a name and tap <strong>Add</strong>.</p>
+<p>The link is stored encrypted with a key in the Android Keystore that cannot
+leave the phone, and it is excluded from backups and device transfers. The
+pairing link that <code>setu service pair</code> prints carries a one-time code, and
+pairs the phone on its first connection. The code is then used up, so the
+app keeps only the link without it.</p>
+<p>Tap a computer to open its terminal. The first time, the share may ask for
+its password or a pairing code. After that, a computer that remembers
+devices lets this phone in without one.</p>
+<h2 id="using-the-terminal">Using the terminal</h2>
+<ul>
+<li>A row of keys above the keyboard: Esc, Tab, Ctrl, the arrows, ^C, ^D,
+Shift+Tab and a few symbols. Ctrl applies to the next key you type.</li>
+<li>Swipe up and down to scroll back. In full-screen programs a swipe scrolls
+the program instead.</li>
+<li>The <strong>⋮</strong> menu has <strong>Paste</strong> (bracketed when the program asks for it),
+<strong>Copy screen</strong>, <strong>Connection details</strong>, text size and <strong>Disconnect</strong>.</li>
+<li><strong>Connection details</strong> shows the <strong>verification code</strong>: compare it with
+the code <code>setu share</code> prints for your connection. If they differ, someone
+is in the middle, so disconnect.</li>
+<li>View-only links show the terminal without a keyboard.</li>
+</ul>
+<p>Up to eight terminals can be open at once.</p>
+<h2 id="in-the-background">In the background</h2>
+<p>Android lets an app keep working while it shows a notification, so the app
+keeps every open terminal connected for as long as it is open, with a
+<strong>&quot;N terminals connected&quot;</strong> notification. Its <strong>Disconnect all</strong> button
+closes them.</p>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You switch apps or turn the screen off</td>
+<td>The terminals stay connected. With <strong>Stay connected with the screen off</strong> (on by default) the app keeps the phone awake enough to answer; turn it off to save battery, and terminals reconnect when you return.</td>
+</tr>
+<tr>
+<td>Wi-Fi changes to mobile data, or back</td>
+<td>The app checks every connection at once and resumes those whose path died, without a password; the computer sends only the output you missed.</td>
+</tr>
+<tr>
+<td>The connection drops anyway</td>
+<td>The app reconnects by itself. Because it told the computer it was in the background, the computer holds the session for an hour.</td>
+</tr>
+<tr>
+<td>Android stops the app</td>
+<td>Android restarts it, and it resumes your sessions from where they were.</td>
+</tr>
+</tbody>
+</table>
+<p>Some phone makers stop background apps more aggressively than Android does.
+If terminals disconnect with the screen off, open <strong>Settings &gt; Battery
+optimization settings</strong> in the app and set setu to <strong>Unrestricted</strong>.</p>
+<p>With <strong>Alerts</strong> on, the app tells you when a command finishes, the terminal
+rings its bell, or a session needs a password while you are in another app.
+Alerts name the computer, never terminal output.</p>
+<h2 id="security">Security</h2>
+<ul>
+<li><strong>Encrypted, on this phone only.</strong> Invite links and resume tokens are
+stored in one file encrypted with AES-256-GCM, with a key in the Android
+Keystore that cannot be exported. Backups and device transfer are off.</li>
+<li><strong>Device key in secure hardware.</strong> The key hosts recognise this phone by is
+generated in the Keystore (in StrongBox when the phone has one) and cannot
+leave it. <strong>Settings &gt; This device</strong> shows its fingerprint, for <code>setu share --trust-device</code>, and where it is kept.</li>
+<li><strong>Hidden terminals.</strong> By default terminals do not appear in screenshots,
+screen recordings or the recent apps screen (<strong>Hide terminals</strong>).
+<strong>Require unlock</strong> asks for your fingerprint, face or screen lock when the
+app opens or comes back; terminals stay connected while it is locked.</li>
+<li><strong>A sealed terminal page.</strong> xterm.js runs in a WebView that loads only the
+app's own files (checked against the same checksums as the web client),
+cannot navigate, has no storage, and talks only to the app. Programs on the
+computer cannot read or set the phone's clipboard.</li>
+<li><strong>TLS to relays.</strong> Only <code>wss://</code> relays, verified against the system's
+certificate authorities (never user-installed ones). No plain-text traffic.</li>
+<li><strong>No server, no tracking.</strong> The app talks to the relays named in the link
+and to your computer, nothing else.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p><strong>Terminals disconnect with the screen off</strong>: turn on <strong>Stay connected with
+the screen off</strong>, and set setu to <strong>Unrestricted</strong> in battery settings.</p>
+<p><strong>&quot;Cannot reach the computer&quot;</strong>: the computer is not answering. Check that
+<code>setu share</code> (or the service) is running, then tap the banner to try again.</p>
+<p><strong>&quot;Update Android System WebView&quot;</strong>: the terminal needs a WebView from 2020
+or later. Update it from the Play Store or your phone's app store.</p>
+<p><strong>A remote desktop link does not open</strong>: the app joins terminals only. Open
+desktop links in the browser.</p>
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="ios.html"><span>Previous</span>iPhone and iPad app</a>
+      <a class="next" href="desktop.html"><span>Next</span>Remote desktop</a>
+    </nav>
+    <footer class="footer">
+      <a href="https://github.com/dmdhrumilmistry/setu/edit/main/docs/src/android.md">Edit this page on GitHub</a>
+      <span>setu is open source. Peer-to-peer terminal sharing with no server of your own.</span>
+    </footer>
+  </main>
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-title">On this page</p>
+    <ul>
+      <li class="l2"><a href="#installing">Installing</a></li>
+      <li class="l2"><a href="#adding-a-computer">Adding a computer</a></li>
+      <li class="l2"><a href="#using-the-terminal">Using the terminal</a></li>
+      <li class="l2"><a href="#in-the-background">In the background</a></li>
+      <li class="l2"><a href="#security">Security</a></li>
+      <li class="l2"><a href="#troubleshooting">Troubleshooting</a></li>
+    </ul>
+  </aside>
+</div>
+</body>
+</html>

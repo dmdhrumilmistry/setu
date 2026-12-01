@@ -50,6 +50,8 @@
       <ul>
         <li><a href="sharing.html">Sharing a terminal</a></li>
         <li><a href="joining.html">Joining a session</a></li>
+        <li><a href="ios.html">iPhone and iPad app</a></li>
+        <li><a href="android.html">Android app</a></li>
         <li><a href="desktop.html">Remote desktop</a></li>
         <li><a href="claude-code.html">Claude Code from your phone</a></li>
         <li><a href="service.html">Always-on service</a></li>
@@ -161,6 +163,14 @@ an SSH private key.</p>
 <tr>
 <td>Web client</td>
 <td>No third-party code at runtime: libraries are vendored and checksum-pinned, a strict Content Security Policy allows only same-origin scripts, and the page refuses to run in a frame.</td>
+</tr>
+<tr>
+<td>iOS app (<code>ios/</code>)</td>
+<td>Joins with the same Go code as <code>setu join</code> (bound with gomobile), so it adds no second implementation of the protocol or its checks. Invite links, resume tokens and the device key's handle live only in the Keychain as &quot;this device only, after first unlock&quot;: never in iCloud Keychain, backups, files or preferences. The device key is generated in the Secure Enclave and cannot leave it; the Go core verifies every signature against the public key before sending it. A link's one-time pairing code is used for the first connection and never stored. Only <code>wss://</code> relays are accepted (plain <code>ws://</code> on loopback only). The app switcher shows a cover instead of the terminal, Face ID can be required to open the app, and notifications name the computer, never terminal output. Programs on the host can set the phone's clipboard (OSC 52) only when the user allows it, as local-only text that expires after two minutes, and can never read it; tapping a link opens only <code>http(s)</code>. Output is drawn with backpressure (at most a few batches wait for the screen), so a fast program cannot grow the app's memory, and the terminal's image cache is capped at 16 MiB. In the background the app tells the host it is hidden (the hour-long resume grace above) and closes its connection before iOS suspends it; see <a href="ios.html#in-the-background">the iOS guide</a>.</td>
+</tr>
+<tr>
+<td>Android app (<code>android/</code>)</td>
+<td>Joins with the same Go code as <code>setu join</code> (gomobile), like the iOS app. Invite links and resume tokens are kept in one file encrypted with AES-256-GCM under a non-exportable Android Keystore key, in no-backup storage, with backups and device transfer turned off. The device key is generated in the Keystore (StrongBox when present) and cannot be exported; the Go core verifies every signature before sending it. Only <code>wss://</code> relays, with the system's certificate authorities only (no user-installed CAs) and no cleartext traffic. The terminal is the web client's pinned xterm.js, copied into the app only after checking <code>web/vendor/SHA256SUMS</code>, in a WebView that loads only the app's own files over its asset origin (anything else gets a 404, and a strict CSP), cannot navigate, has no storage, and reaches the app only through a message channel restricted to that origin; the connection itself stays native. Terminals are kept out of screenshots, recordings and the recents screen by default (<code>FLAG_SECURE</code>), unlocking can require biometrics or the screen lock, and the host can neither read nor set the phone's clipboard. A foreground service with a visible notification keeps terminals connected in the background. Release APKs are signed with one long-lived key held in the repository's secrets, and are listed in the release's signed <code>SHA256SUMS</code>; without the key a release ships no APK rather than one signed with a throwaway key. See <a href="android.html#security">the Android guide</a>.</td>
 </tr>
 <tr>
 <td>Device keys</td>

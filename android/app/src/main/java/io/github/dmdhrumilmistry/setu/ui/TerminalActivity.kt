@@ -1,0 +1,387 @@
+package io.github.dmdhrumilmistry.setu.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.webkit.WebView
+import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.dmdhrumilmistry.setu.R
+import io.github.dmdhrumilmistry.setu.SetuApp
+import io.github.dmdhrumilmistry.setu.session.Phase
+import io.github.dmdhrumilmistry.setu.session.SecretPrompt
+import io.github.dmdhrumilmistry.setu.session.TerminalSession
+import io.github.dmdhrumilmistry.setu.session.TerminalVisibility
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+/** One terminal, full screen. */
+class TerminalActivity : FragmentActivity() {
+    private lateinit var app: SetuApp
+    private lateinit var session: TerminalSession
+    private lateinit var web: WebView
+    private var sink: WebSink? = null
+    private var pageReady = false
+    private var started = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        app = application as SetuApp
+        val host = intent.getStringExtra(EXTRA_HOST)?.let { app.hosts.host(it) }
+        if (host == null) {
+            finish()
+            return
+        }
+        if (!TerminalWeb.supported()) {
+            Toast.makeText(this, "Update Android System WebView to use the terminal.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        session = try {
+            app.sessions.open(host)
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: e.toString(), Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        web = TerminalWeb.create(this, ::onPageMessage)
+        setContent {
+            SetuTheme {
+                SecureWindow(this)
+                Locked(this) { TerminalScreen(this, session, web) }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!::session.isInitialized) return
+        started = true
+        TerminalVisibility.showing = session.hostId
+        attach()
+    }
+
+    override fun onStop() {
+        started = false
+        if (::session.isInitialized) {
+            TerminalVisibility.showing = null
+            detach()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
+    }
+
+    /** Draws output on the page while it is visible; it is redrawn when shown again. */
+    private fun attach() {
+        val s = sink ?: return
+        if (!pageReady || !started) return
+        session.attach(s)
+    }
+
+    private fun detach() {
+        sink?.let {
+            session.detach(it)
+            it.close()
+        }
+        sink = null
+    }
+
+    private fun onPageMessage(m: JSONObject, reply: androidx.webkit.JavaScriptReplyProxy) {
+        when (m.optString("t")) {
+            "ready" -> {
+                detach()
+                val s = WebSink(reply)
+                sink = s
+                pageReady = true
+                s.send(JSONObject().put("t", "font").put("size", app.prefs.value.fontSize))
+                s.send(JSONObject().put("t", "viewOnly").put("v", session.ready.value?.viewOnly == true))
+                if (started) session.attach(s)
+            }
+            "ack" -> sink?.ack()
+            "in" -> if (!session.write(m.optString("d").toByteArray(Charsets.UTF_8))) web.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            // Mouse reports in some modes are bytes, sent as a binary string.
+            "bin" -> session.write(m.optString("d").map { it.code.toByte() }.toByteArray())
+            "size" -> {
+                val cols = m.optInt("cols")
+                val rows = m.optInt("rows")
+                if (cols in 1..1000 && rows in 1..1000) session.resize(cols, rows)
+            }
+            "bell" -> web.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            "copy" -> {
+                getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("terminal", m.optString("s")))
+            }
+        }
+    }
+
+    fun send(m: JSONObject) {
+        sink?.send(m)
+    }
+
+    fun paste() {
+        val text = getSystemService(ClipboardManager::class.java)?.primaryClip
+            ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        // xterm.js pastes it, bracketed when the program asked for that.
+        if (!text.isNullOrEmpty()) send(JSONObject().put("t", "paste").put("s", text))
+    }
+
+    companion object {
+        private const val EXTRA_HOST = "host"
+
+        fun intent(context: Context, hostId: String): Intent =
+            Intent(context, TerminalActivity::class.java).putExtra(EXTRA_HOST, hostId)
+    }
+}
+
+@Composable
+private fun TerminalScreen(activity: TerminalActivity, session: TerminalSession, web: WebView) {
+    val app = activity.application as SetuApp
+    val name by session.name.collectAsStateWithLifecycle()
+    val phase by session.phase.collectAsStateWithLifecycle()
+    val message by session.message.collectAsStateWithLifecycle()
+    val ready by session.ready.collectAsStateWithLifecycle()
+    val prompt by session.prompt.collectAsStateWithLifecycle()
+    val notice by session.notice.collectAsStateWithLifecycle()
+    val exitCode by session.exitCode.collectAsStateWithLifecycle()
+    val settings by app.prefs.settings.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.fontSize) { activity.send(JSONObject().put("t", "font").put("size", settings.fontSize)) }
+    LaunchedEffect(ready?.viewOnly) { activity.send(JSONObject().put("t", "viewOnly").put("v", ready?.viewOnly == true)) }
+    LaunchedEffect(settings.keepScreenOn) { web.keepScreenOn = settings.keepScreenOn }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(3000)
+            session.clearNotice()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(TerminalBackground).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { activity.finish() }) { Icon(painterResource(R.drawable.ic_back), "Back") }
+            Column(Modifier.weight(1f)) {
+                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                StatusChip(phase)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Paste") },
+                        enabled = phase == Phase.CONNECTED && ready?.viewOnly == false,
+                        onClick = { menu = false; activity.paste() },
+                    )
+                    DropdownMenuItem(text = { Text("Copy screen") }, onClick = {
+                        menu = false
+                        activity.send(JSONObject().put("t", "copyScreen"))
+                    })
+                    DropdownMenuItem(text = { Text("Connection details") }, onClick = { menu = false; details = true })
+                    DropdownMenuItem(text = { Text("Larger text") }, onClick = { app.prefs.update { it.copy(fontSize = it.fontSize + 1) } })
+                    DropdownMenuItem(text = { Text("Smaller text") }, onClick = { app.prefs.update { it.copy(fontSize = it.fontSize - 1) } })
+                    DropdownMenuItem(text = { Text("Disconnect", color = Err) }, onClick = {
+                        menu = false
+                        app.sessions.close(session.hostId)
+                        activity.finish()
+                    })
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+            Banner(phase, message, notice, prompt != null, onRetry = session::kick, modifier = Modifier.align(Alignment.TopCenter))
+            if (phase.isOver) {
+                Ended(phase, message, exitCode,
+                    onClose = { app.sessions.close(session.hostId); activity.finish() },
+                    onRetry = { app.sessions.retry(session) },
+                    modifier = Modifier.align(Alignment.Center))
+            }
+        }
+    }
+
+    prompt?.let { p -> PromptDialog(p, name, onSubmit = session::answer, onCancel = session::cancelPrompt) }
+    if (details) DetailsDialog(session, app.sessions.deviceKey?.fingerprint) { details = false }
+}
+
+@Composable
+private fun Banner(phase: Phase, message: String, notice: String?, prompting: Boolean, onRetry: () -> Unit, modifier: Modifier) {
+    val text = when {
+        notice != null -> notice
+        prompting -> null
+        phase == Phase.CONNECTING || phase == Phase.RECONNECTING -> message.ifEmpty { phase.label }.replaceFirstChar { it.uppercase() }
+        phase == Phase.SUSPENDED -> "Paused"
+        phase == Phase.OFFLINE -> "Cannot reach the computer. Tap to try again."
+        else -> null
+    } ?: return
+    Surface(
+        modifier = modifier.padding(top = 8.dp).then(if (phase == Phase.OFFLINE) Modifier.clickable(onClick = onRetry) else Modifier),
+        shape = RoundedCornerShape(50),
+        color = Panel,
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (notice == null && (phase == Phase.CONNECTING || phase == Phase.RECONNECTING)) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            }
+            Text(text, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun Ended(phase: Phase, message: String, exitCode: Long?, onClose: () -> Unit, onRetry: () -> Unit, modifier: Modifier) {
+    val title = when {
+        phase == Phase.FAILED -> "Could not connect"
+        exitCode == 0L -> "The command finished"
+        exitCode != null -> "The command exited with code $exitCode"
+        else -> "The session ended"
+    }
+    Surface(modifier.padding(24.dp).widthIn(max = 360.dp), shape = RoundedCornerShape(18.dp), color = Panel) {
+        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = if (phase == Phase.FAILED) Err else Ok)
+            if (message.isNotEmpty()) Text(message, color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = onClose) { Text("Close") }
+                Button(onClick = onRetry) { Text("Connect again") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PromptDialog(prompt: SecretPrompt, hostName: String, onSubmit: (String) -> Unit, onCancel: () -> Unit) {
+    var secret by remember(prompt.id) { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(prompt.id) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = {}, // an answer or Cancel, never a stray tap
+        title = { Text(if (prompt.pairing) "Pair this phone" else "Password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(hostName, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = secret,
+                    onValueChange = { secret = it },
+                    label = { Text(if (prompt.pairing) "Pairing code" else "Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (secret.isNotEmpty()) onSubmit(secret) }),
+                    modifier = Modifier.focusRequester(focus),
+                )
+                Text(
+                    if (prompt.pairing) {
+                        "This computer admits only devices it knows. Run setu service pair on it for a one-time code. Afterwards this phone joins without one."
+                    } else {
+                        "The password of this share. A computer that remembers devices will not ask this phone again."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSubmit(secret) }, enabled = secret.isNotEmpty()) { Text("Join") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DetailsDialog(session: TerminalSession, fingerprint: String?, onDismiss: () -> Unit) {
+    val ready by session.ready.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Connection") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val r = ready
+                if (r == null) {
+                    Text("Not connected yet.", color = Muted)
+                } else {
+                    Text("Verification code", style = MaterialTheme.typography.labelMedium, color = Muted)
+                    Text(r.verification, fontFamily = FontFamily.Monospace, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "setu share shows the same code on the computer for this connection. If the codes differ, someone is in the middle: disconnect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                    Detail("Computer", r.hostName)
+                    Detail("Command", r.command)
+                    Detail("Access", if (r.viewOnly) "View only" else "Control")
+                    Detail("Signed in", r.authDescription)
+                    if (r.approval == "trusted") Detail("Approval", "Automatic (trusted device)")
+                    Detail("Survives disconnects", if (r.resumable) "Yes" else "No (older host)")
+                }
+                fingerprint?.let { Detail("This device", it) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+@Composable
+private fun Detail(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}

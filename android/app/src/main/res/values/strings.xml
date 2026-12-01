@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">setu</string>
+    <string name="channel_sessions">Connected terminals</string>
+    <string name="channel_sessions_desc">Shown while terminals stay connected in the background.</string>
+    <string name="channel_alerts">Terminal alerts</string>
+    <string name="channel_alerts_desc">A command finished, the terminal rang its bell, or a session needs you.</string>
+</resources>
