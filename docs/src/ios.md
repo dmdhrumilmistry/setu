@@ -11,12 +11,20 @@ resuming work exactly as described in [Joining a session](joining.md) and the
 
 ## Getting the app
 
-There is no App Store listing yet. To install it:
+There is no App Store listing yet. Two ways to install it:
 
-1. On a Mac with Xcode, follow [ios/README.md](https://github.com/dmdhrumilmistry/setu/blob/main/ios/README.md):
-   `ios/scripts/build-core.sh`, then `xcodegen generate` in `ios/`.
-2. Set your Apple developer team and a bundle identifier you own, then run it
-   on your phone, or archive it and install it through TestFlight.
+**From a release.** Every [release](https://github.com/dmdhrumilmistry/setu/releases)
+has `setu-vX.Y.Z-ios-unsigned.ipa`. iOS installs only apps signed for your
+device, so install it with a sideloading tool such as AltStore or
+Sideloadly, which signs it with your own Apple ID. With a free Apple ID the
+signature lasts seven days, and the tool renews it; a paid developer account
+lasts a year. The IPA's SHA-256 is in the release's signed `SHA256SUMS`.
+
+**From source**, on a Mac with Xcode: follow
+[ios/README.md](https://github.com/dmdhrumilmistry/setu/blob/main/ios/README.md)
+(`ios/scripts/build-core.sh`, then `xcodegen generate` in `ios/`), set your
+Apple developer team and a bundle identifier you own, then run it on your
+phone or archive it for TestFlight.
 
 ## Adding a computer
 

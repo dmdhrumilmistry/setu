@@ -183,7 +183,10 @@ last active, and is cleared on exit, error, give-up and **Leave**. A restored
 page resumes without `pos`, so the host replays its whole buffer onto the new
 terminal.
 
-The iOS app (`mobile/setukit` over `internal/client`) uses the same messages.
+The Android app holds its connections in a foreground service, so they stay
+up in the background; it still sends `visibility`, so a connection that drops
+there gets the hour-long grace, and it resumes kept tokens if Android stopped
+the process. The iOS app (`mobile/setukit` over `internal/client`) uses the same messages.
 It sends `visibility` when the app moves to or from the background, and, a few
 seconds before iOS suspends it, closes its connection on purpose so the host
 starts the hour-long grace at once instead of waiting for ICE to fail. It keeps

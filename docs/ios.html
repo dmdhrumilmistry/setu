@@ -51,6 +51,7 @@
         <li><a href="sharing.html">Sharing a terminal</a></li>
         <li><a href="joining.html">Joining a session</a></li>
         <li><a href="ios.html" aria-current="page">iPhone and iPad app</a></li>
+        <li><a href="android.html">Android app</a></li>
         <li><a href="desktop.html">Remote desktop</a></li>
         <li><a href="claude-code.html">Claude Code from your phone</a></li>
         <li><a href="service.html">Always-on service</a></li>
@@ -87,13 +88,18 @@ as <code>setu join</code>, so passwords, device keys, pairing, verification code
 resuming work exactly as described in <a href="joining.html">Joining a session</a> and the
 <a href="security.html">Security model</a>.</p>
 <h2 id="getting-the-app">Getting the app</h2>
-<p>There is no App Store listing yet. To install it:</p>
-<ol>
-<li>On a Mac with Xcode, follow <a href="https://github.com/dmdhrumilmistry/setu/blob/main/ios/README.md">ios/README.md</a>:
-<code>ios/scripts/build-core.sh</code>, then <code>xcodegen generate</code> in <code>ios/</code>.</li>
-<li>Set your Apple developer team and a bundle identifier you own, then run it
-on your phone, or archive it and install it through TestFlight.</li>
-</ol>
+<p>There is no App Store listing yet. Two ways to install it:</p>
+<p><strong>From a release.</strong> Every <a href="https://github.com/dmdhrumilmistry/setu/releases">release</a>
+has <code>setu-vX.Y.Z-ios-unsigned.ipa</code>. iOS installs only apps signed for your
+device, so install it with a sideloading tool such as AltStore or
+Sideloadly, which signs it with your own Apple ID. With a free Apple ID the
+signature lasts seven days, and the tool renews it; a paid developer account
+lasts a year. The IPA's SHA-256 is in the release's signed <code>SHA256SUMS</code>.</p>
+<p><strong>From source</strong>, on a Mac with Xcode: follow
+<a href="https://github.com/dmdhrumilmistry/setu/blob/main/ios/README.md">ios/README.md</a>
+(<code>ios/scripts/build-core.sh</code>, then <code>xcodegen generate</code> in <code>ios/</code>), set your
+Apple developer team and a bundle identifier you own, then run it on your
+phone or archive it for TestFlight.</p>
 <h2 id="adding-a-computer">Adding a computer</h2>
 <p>On the computer, start a share as usual (<code>setu share</code>, or <code>setu service link &lt;profile&gt;</code> for the always-on service), then in the app tap <strong>+</strong> and either
 scan the QR code or paste the link. Give the computer a name and tap <strong>Add</strong>.</p>
@@ -207,7 +213,7 @@ desktop links in Safari.</p>
     </article>
     <nav class="pager" aria-label="Previous and next page">
       <a class="prev" href="joining.html"><span>Previous</span>Joining a session</a>
-      <a class="next" href="desktop.html"><span>Next</span>Remote desktop</a>
+      <a class="next" href="android.html"><span>Next</span>Android app</a>
     </nav>
     <footer class="footer">
       <a href="https://github.com/dmdhrumilmistry/setu/edit/main/docs/src/ios.md">Edit this page on GitHub</a>

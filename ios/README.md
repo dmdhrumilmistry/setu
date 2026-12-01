@@ -57,3 +57,9 @@ cd ios && xcodebuild test -project Setu.xcodeproj -scheme Setu \
 
 CI (`.github/workflows/ios.yml`) does all of this on every pull request that
 touches the app or the client code it shares.
+
+Every setu release also attaches an unsigned IPA
+(`setu-vX.Y.Z-ios-unsigned.ipa`, in the signed `SHA256SUMS`), for sideloading
+tools such as AltStore or Sideloadly to sign with the installer's Apple ID.
+For App Store or TestFlight distribution, archive and sign it with your own
+developer account.

@@ -51,6 +51,7 @@
         <li><a href="sharing.html">Sharing a terminal</a></li>
         <li><a href="joining.html">Joining a session</a></li>
         <li><a href="ios.html">iPhone and iPad app</a></li>
+        <li><a href="android.html">Android app</a></li>
         <li><a href="desktop.html">Remote desktop</a></li>
         <li><a href="claude-code.html">Claude Code from your phone</a></li>
         <li><a href="service.html">Always-on service</a></li>
@@ -308,7 +309,10 @@ tab-scoped and gone when the tab closes, expires an hour after the page was
 last active, and is cleared on exit, error, give-up and <strong>Leave</strong>. A restored
 page resumes without <code>pos</code>, so the host replays its whole buffer onto the new
 terminal.</p>
-<p>The iOS app (<code>mobile/setukit</code> over <code>internal/client</code>) uses the same messages.
+<p>The Android app holds its connections in a foreground service, so they stay
+up in the background; it still sends <code>visibility</code>, so a connection that drops
+there gets the hour-long grace, and it resumes kept tokens if Android stopped
+the process. The iOS app (<code>mobile/setukit</code> over <code>internal/client</code>) uses the same messages.
 It sends <code>visibility</code> when the app moves to or from the background, and, a few
 seconds before iOS suspends it, closes its connection on purpose so the host
 starts the hour-long grace at once instead of waiting for ICE to fail. It keeps

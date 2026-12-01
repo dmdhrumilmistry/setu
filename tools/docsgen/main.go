@@ -55,6 +55,7 @@ var nav = []section{
 		{"src/sharing.md", "sharing.html", "Sharing a terminal"},
 		{"src/joining.md", "joining.html", "Joining a session"},
 		{"src/ios.md", "ios.html", "iPhone and iPad app"},
+		{"src/android.md", "android.html", "Android app"},
 		{"src/desktop.md", "desktop.html", "Remote desktop"},
 		{"src/claude-code.md", "claude-code.html", "Claude Code from your phone"},
 		{"src/service.md", "service.html", "Always-on service"},

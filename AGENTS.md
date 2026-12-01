@@ -31,6 +31,7 @@ Where to look first, by task:
 | A new CLI flag | `cmd/setu`, then a row in `docs/src/cli.md` (docsgen `-check` enforces it) |
 | End-to-end behaviour tests | `internal/e2e` (real host + Go client over `relaytest`) |
 | iOS app | `ios/` (SwiftUI; `ios/README.md` has the layout), its Go core `mobile/setukit` (gomobile binding over `internal/client`), `docs/src/ios.md` |
+| Android app | `android/` (Kotlin, Compose; `android/README.md` has the layout and the release signing secrets), the same Go core, `docs/src/android.md` |
 
 ## Commands
 
@@ -57,6 +58,8 @@ go run ./tools/codemap -check         # CI: code map is current
 
 cd mobile && go test -race -count=1 ./...                    # the mobile core (own module)
 ios/scripts/build-core.sh && (cd ios && xcodegen generate)   # iOS app, on macOS (ios/README.md)
+android/scripts/build-core.sh && (cd android && ./gradlew assembleDebug testDebugUnitTest lintDebug)
+node android/test/terminal-page.mjs                          # the Android terminal page in Chromium
 ```
 
 `docs/*.html` is generated and committed (GitHub Pages serves `main` as is):
@@ -78,7 +81,9 @@ secret, verifies the signature against `update.ReleaseKeys`, attests build
 provenance and publishes the release. Put `[skip release]` in a commit
 message to skip one; "Run workflow" on auto-release releases `main` by hand.
 Installed copies update themselves from these releases, so never publish one
-by another route.
+by another route. Releases also carry the phone apps (a signed Android APK
+and an unsigned iOS IPA); they are built in their own jobs and never block
+the CLI release.
 
 ```sh
 go run ./tools/nextversion          # what the next release would be, and why
@@ -176,6 +181,14 @@ separate step after auth.
   that reconnects, suspends and resumes for the app lifecycle. Its exported
   API must stay gomobile-bindable (strings, []byte, ints, bools, struct
   pointers, interfaces).
+- `android/`: the Kotlin/Compose app. Gradle wrapper with a pinned
+  distribution checksum, dependencies pinned exactly, repositories limited to
+  Google and Maven Central. The terminal is `web/vendor`'s xterm.js in a
+  sealed WebView (`ui/TerminalWeb.kt`), copied at build time only if it
+  matches `web/vendor/SHA256SUMS`; the connection stays native. Secrets are
+  encrypted under an Android Keystore key, the device key is in the Keystore.
+  Built in `.github/workflows/android.yml`; release APKs are signed in
+  `release.yml` with the `SETU_ANDROID_*` secrets.
 - `ios/`: the SwiftUI app. XcodeGen project (`ios/project.yml`), SwiftTerm
   pinned exactly; secrets only in the Keychain, the device key in the Secure
   Enclave. Built and tested on macOS in `.github/workflows/ios.yml`.
