@@ -433,7 +433,7 @@ Command codemap writes docs/CODEMAP.md: a map of the code for people and coding 
 
 Command nextversion decides whether a commit should be released, and as which version.
 
-- **main.go** — Command nextversion decides whether a commit should be released, and as which version.<br>main, git, run, shipped, next
+- **main.go** — Command nextversion decides whether a commit should be released, and as which version.<br>main, git, run, shipped, shippedApp, next
 
 Tests:
 - main_test.go: TestNext
@@ -497,7 +497,7 @@ The Android app (`android/`, Gradle; `android/README.md` has the layout). It lin
 - **android/app/src/main/java/io/github/dmdhrumilmistry/setu/session/SessionRegistry.kt** — Owns the open terminals and carries them through the app's life.<br>type SessionRegistry, loadDeviceKey, resetDeviceKey, session, setPairingLink, open, retry, close, closeAll, forget, rename, restore, setForeground, watchNetwork, onCapabilitiesChanged, onLost, updateService, storeToken, connected, phaseChanged, commandExited, bell, needsAttention, alert, type TerminalVisibility
 - **android/app/src/main/java/io/github/dmdhrumilmistry/setu/session/SessionService.kt** — Keeps the app running while terminals are open, with a notification that says so (Android's rule for working in the background).<br>type SessionService, onBind, onStartCommand, holdWakeLock, stop, onDestroy, update, type Notifications, createChannels, ongoing, alert
 - **android/app/src/main/java/io/github/dmdhrumilmistry/setu/session/TerminalSession.kt** — Where a session stands, from the Go core's state.<br>type Phase, of, type ReadyInfo, type SecretPrompt, type OutputSink, reset, post, throttle, type OutputRing, append, clear, snapshot, type BellDetector, scan, type TerminalSession, start, rename, write, resize, answer, cancelPrompt, clearNotice, kick, setBackground, close, attach, detach, onOutput, onClear, onState, onReady, onPrompt, onResumeToken, onExit, onNotice, onLog, output
-- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/Common.kt** — Keeps the window out of screenshots, screen recordings and the recents screen while the setting is on (the default): terminals show secrets.<br>SetuTheme, StatusChip, SecureWindow, Locked, canLock, authenticate, onAuthenticationSucceeded
+- **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/Common.kt** — Keeps the terminal screen out of screenshots, screen recordings and the recents screen while the setting is on (the default): terminals show secrets.<br>SetuTheme, StatusChip, SecureWindow, Locked, canLock, authenticate, onAuthenticationSucceeded
 - **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/MainActivity.kt** — The saved computers, adding one, and settings.<br>type MainActivity, onCreate, onNewIntent, take, type Screen, Main, rememberOpenTerminal, HostsScreen, HostRow, AddScreen, add, SettingsScreen, Section, Toggle
 - **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/Scan.kt** — Scans an invite's QR code.<br>ScanScreen, CameraPreview, decode
 - **android/app/src/main/java/io/github/dmdhrumilmistry/setu/ui/TerminalActivity.kt** — One terminal, full screen.<br>type TerminalActivity, onCreate, onStart, onStop, onDestroy, attach, detach, onPageMessage, send, paste, intent, TerminalScreen, Banner, Ended, PromptDialog, DetailsDialog, Detail

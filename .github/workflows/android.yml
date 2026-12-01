@@ -71,3 +71,49 @@ jobs:
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/reports/
           retention-days: 7
+
+  # The debug APK on an emulator against a real `setu share` over the public
+  # relays: host list, live output, typing, and the screen turned off and on.
+  # Screenshots and the log are kept as an artifact.
+  emulator:
+    needs: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: setu-android-debug
+          path: dl
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: a share to join
+        run: |
+          go build -o "$RUNNER_TEMP/setu" ./cmd/setu
+          nohup "$RUNNER_TEMP/setu" share --headless --link-file "$RUNNER_TEMP/link" -- \
+            sh -c 'while :; do echo "tick $(date +%T)"; sleep 2; done & while read l; do echo "got:$l"; done' \
+            > "$RUNNER_TEMP/host.log" 2>&1 &
+          for i in $(seq 1 30); do [ -s "$RUNNER_TEMP/link" ] && break; sleep 1; done
+          test -s "$RUNNER_TEMP/link"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: APK="$(find dl -name '*.apk' | head -n 1)" LINK_FILE="$RUNNER_TEMP/link" sh android/test/emulator.sh
+      - name: host log
+        if: always()
+        run: sed -E 's/(k=)[A-Za-z0-9_-]+/\1<secret>/g' "$RUNNER_TEMP/host.log" | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: setu-android-emulator
+          path: android/build/emulator/
+          retention-days: 7

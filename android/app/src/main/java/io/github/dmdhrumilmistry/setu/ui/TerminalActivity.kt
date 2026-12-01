@@ -78,7 +78,8 @@ class TerminalActivity : FragmentActivity() {
     private lateinit var session: TerminalSession
     private lateinit var web: WebView
     private var sink: WebSink? = null
-    private var pageReady = false
+    /** The page's channel back, from its "ready": it outlives a stop, the page does not reload. */
+    private var reply: androidx.webkit.JavaScriptReplyProxy? = null
     private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,10 +134,19 @@ class TerminalActivity : FragmentActivity() {
         super.onDestroy()
     }
 
-    /** Draws output on the page while it is visible; it is redrawn when shown again. */
+    /**
+     * Draws output on the page while it is visible. Every return (from another
+     * app, or the screen turning on) gets a fresh feed that first redraws the
+     * screen from the kept output, then continues live.
+     */
     private fun attach() {
-        val s = sink ?: return
-        if (!pageReady || !started) return
+        val r = reply ?: return
+        if (!started) return
+        detach()
+        val s = WebSink(r)
+        sink = s
+        s.send(JSONObject().put("t", "font").put("size", app.prefs.value.fontSize))
+        s.send(JSONObject().put("t", "viewOnly").put("v", session.ready.value?.viewOnly == true))
         session.attach(s)
     }
 
@@ -151,13 +161,8 @@ class TerminalActivity : FragmentActivity() {
     private fun onPageMessage(m: JSONObject, reply: androidx.webkit.JavaScriptReplyProxy) {
         when (m.optString("t")) {
             "ready" -> {
-                detach()
-                val s = WebSink(reply)
-                sink = s
-                pageReady = true
-                s.send(JSONObject().put("t", "font").put("size", app.prefs.value.fontSize))
-                s.send(JSONObject().put("t", "viewOnly").put("v", session.ready.value?.viewOnly == true))
-                if (started) session.attach(s)
+                this.reply = reply
+                attach()
             }
             "ack" -> sink?.ack()
             "in" -> if (!session.write(m.optString("d").toByteArray(Charsets.UTF_8))) web.performHapticFeedback(HapticFeedbackConstants.REJECT)
