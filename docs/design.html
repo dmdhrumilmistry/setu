@@ -50,6 +50,7 @@
       <ul>
         <li><a href="sharing.html">Sharing a terminal</a></li>
         <li><a href="joining.html">Joining a session</a></li>
+        <li><a href="ios.html">iPhone and iPad app</a></li>
         <li><a href="desktop.html">Remote desktop</a></li>
         <li><a href="claude-code.html">Claude Code from your phone</a></li>
         <li><a href="service.html">Always-on service</a></li>
@@ -307,6 +308,15 @@ tab-scoped and gone when the tab closes, expires an hour after the page was
 last active, and is cleared on exit, error, give-up and <strong>Leave</strong>. A restored
 page resumes without <code>pos</code>, so the host replays its whole buffer onto the new
 terminal.</p>
+<p>The iOS app (<code>mobile/setukit</code> over <code>internal/client</code>) uses the same messages.
+It sends <code>visibility</code> when the app moves to or from the background, and, a few
+seconds before iOS suspends it, closes its connection on purpose so the host
+starts the hour-long grace at once instead of waiting for ICE to fail. It keeps
+<code>{invite, token}</code> in the Keychain and, after iOS terminated it, resumes without
+<code>pos</code> (full replay). Background app refresh resumes and closes each kept
+session now and then, which restarts the grace period. When it returns to the
+foreground or the network path changes, it pings and resumes if no answer
+arrives within 4 s, rather than waiting the 15 s that marks a silent host dead.</p>
 <h2 id="remote-desktop">Remote desktop</h2>
 <p><code>setu desktop</code> reuses signaling, the handshake and admission unchanged. The
 host opens a second reliable, ordered channel, <code>&quot;setu-screen&quot;</code>, used only

@@ -30,6 +30,7 @@ Where to look first, by task:
 | Dashboard | `internal/dashboard` (`server.go` security, `api.go` endpoints, `analytics.go`, `static/app.js`), live state via `internal/control` |
 | A new CLI flag | `cmd/setu`, then a row in `docs/src/cli.md` (docsgen `-check` enforces it) |
 | End-to-end behaviour tests | `internal/e2e` (real host + Go client over `relaytest`) |
+| iOS app | `ios/` (SwiftUI; `ios/README.md` has the layout), its Go core `mobile/setukit` (gomobile binding over `internal/client`), `docs/src/ios.md` |
 
 ## Commands
 
@@ -53,6 +54,9 @@ cd tools/docsgen && go run .          # regenerate docs/*.html + search index af
 cd tools/docsgen && go run . -check   # CI: stale HTML, broken links, undocumented CLI flags
 go run ./tools/codemap                # regenerate docs/CODEMAP.md after adding/renaming declarations
 go run ./tools/codemap -check         # CI: code map is current
+
+cd mobile && go test -race -count=1 ./...                    # the mobile core (own module)
+ios/scripts/build-core.sh && (cd ios && xcodegen generate)   # iOS app, on macOS (ios/README.md)
 ```
 
 `docs/*.html` is generated and committed (GitHub Pages serves `main` as is):
@@ -164,6 +168,17 @@ separate step after auth.
 - `internal/desktop`: screen capture and input per OS (X11, macOS, Windows).
 - `internal/e2e`: end-to-end tests that run a real host against the Go client
   over `internal/nostr/relaytest`. New auth behaviour belongs here.
+- `mobile/setukit`: the iOS (and future Android) apps' core, bound with
+  gomobile. A separate Go module (`mobile/go.mod`, replacing the root module
+  with `../`) so gomobile stays out of the setu binary's dependencies: run its
+  tests with `cd mobile && go test -race ./...`. It wraps `internal/client`
+  (never reimplement protocol or auth there) in an event-driven `Session`
+  that reconnects, suspends and resumes for the app lifecycle. Its exported
+  API must stay gomobile-bindable (strings, []byte, ints, bools, struct
+  pointers, interfaces).
+- `ios/`: the SwiftUI app. XcodeGen project (`ios/project.yml`), SwiftTerm
+  pinned exactly; secrets only in the Keychain, the device key in the Secure
+  Enclave. Built and tested on macOS in `.github/workflows/ios.yml`.
 - `cmd/setu`: flag parsing and printing only; `background.go` re-execs
   detached shares (`setu share -d`), forwarding flags generically.
 

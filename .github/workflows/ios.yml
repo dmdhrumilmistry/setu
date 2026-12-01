@@ -1,0 +1,105 @@
+name: ios
+
+# The iOS app and its Go core (mobile/setukit). The core shares the client
+# code with `setu join`, so changes there run this too.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ios/**
+      - mobile/**
+      - internal/client/**
+      - internal/link/**
+      - internal/nostr/**
+      - internal/proto/**
+      - internal/rtc/**
+      - internal/secure/**
+      - go.mod
+      - go.sum
+      - .github/workflows/ios.yml
+  pull_request:
+    paths:
+      - ios/**
+      - mobile/**
+      - internal/client/**
+      - internal/link/**
+      - internal/nostr/**
+      - internal/proto/**
+      - internal/rtc/**
+      - internal/secure/**
+      - go.mod
+      - go.sum
+      - .github/workflows/ios.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The core against a real host (PTY, WebRTC) over the in-memory relay. It is
+  # its own Go module, so the main CI's `go test ./...` does not reach it.
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: go.mod and go.sum are tidy
+        working-directory: mobile
+        run: go mod tidy -diff
+      - working-directory: mobile
+        run: go vet ./...
+      - working-directory: mobile
+        run: go test -race -count=1 ./...
+      - name: govulncheck
+        working-directory: mobile
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: XcodeGen
+        run: brew install xcodegen
+      - name: Go core (gomobile)
+        run: ios/scripts/build-core.sh
+      - name: Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: build and test on a simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          udid=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          echo "simulator $udid"
+          # The full log is kept as an artifact; show errors and results here.
+          xcodebuild test \
+            -project Setu.xcodeproj -scheme Setu \
+            -destination "id=$udid" \
+            -resultBundlePath build/Tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log |
+            { grep -E 'error:|warning: .*(isolat|Sendable)|Test (Case|Suite).*(passed|failed)|\*\* ' || true; }
+      - name: device build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild build -project Setu.xcodeproj -scheme Setu \
+            -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
+      - name: keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build
+          path: |
+            ios/build/xcodebuild.log
+            ios/build/Tests.xcresult
+          retention-days: 7

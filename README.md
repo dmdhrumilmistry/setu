@@ -182,6 +182,10 @@ Windows, hosting uses ConPTY (Windows 10 1809 / Server 2019 or newer) and
 shares PowerShell by default; npm shims like `claude.cmd` work. Remote desktop
 needs an X11 session on Linux (Wayland is not supported yet).
 
+On iPhone and iPad there is also a native app (`ios/`, built from source for
+now) that keeps your session when you switch apps, lock the phone or change
+networks. See [the iOS guide](docs/src/ios.md).
+
 ## Organizations
 
 A managed policy, deployed with Intune, Jamf, Kandji, VaanarSena, Group Policy

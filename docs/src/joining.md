@@ -60,6 +60,12 @@ where, with a button to copy the path.
 * View-only links cannot upload. Organizations can turn uploads off with the
   `DisableFileTransfer` [policy](mdm.md#settings).
 
+### The iPhone and iPad app
+
+A browser tab on a phone loses its connection when you switch apps or turn
+the screen off. The [iOS app](ios.md) keeps the session through both, and
+through network changes.
+
 ## From a terminal
 
 ```sh
