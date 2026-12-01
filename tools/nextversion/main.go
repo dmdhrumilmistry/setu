@@ -100,9 +100,28 @@ func shipped(f string) bool {
 	if f == "go.mod" || f == "go.sum" {
 		return true
 	}
-	return (strings.HasPrefix(f, "cmd/") || strings.HasPrefix(f, "internal/")) &&
+	if (strings.HasPrefix(f, "cmd/") || strings.HasPrefix(f, "internal/")) &&
 		strings.HasSuffix(f, ".go") && !strings.HasSuffix(f, "_test.go") &&
-		!strings.Contains(f, "/e2e/") && !strings.Contains(f, "test/")
+		!strings.Contains(f, "/e2e/") && !strings.Contains(f, "test/") {
+		return true
+	}
+	return shippedApp(f)
+}
+
+// shippedApp reports a file that goes into the phone apps, which every
+// release also carries: a fix to an app reaches its users only through a
+// release, even when the setu binary did not change.
+func shippedApp(f string) bool {
+	switch f {
+	case "mobile/go.mod", "mobile/go.sum", "ios/project.yml",
+		"android/build.gradle.kts", "android/settings.gradle.kts", "android/gradle.properties",
+		"android/app/build.gradle.kts", "android/app/proguard-rules.pro":
+		return true
+	}
+	if strings.HasPrefix(f, "mobile/setukit/") {
+		return strings.HasSuffix(f, ".go") && !strings.HasSuffix(f, "_test.go")
+	}
+	return strings.HasPrefix(f, "android/app/src/main/") || strings.HasPrefix(f, "ios/Setu/")
 }
 
 // next computes the release after last (empty: none yet) for these commit

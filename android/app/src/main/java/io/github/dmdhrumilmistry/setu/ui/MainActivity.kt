@@ -79,8 +79,9 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         take(intent)
         setContent {
+            // No terminal output here, so screenshots are allowed (Hide
+            // terminals applies to the terminal screen).
             SetuTheme {
-                SecureWindow(this)
                 Locked(this) { Main(this, shared) }
             }
         }

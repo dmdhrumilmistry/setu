@@ -133,8 +133,8 @@ data class Settings(
     val alerts: Boolean = true,
     /** Keep the phone's CPU awake while terminals are connected (screen off). */
     val stayConnected: Boolean = true,
-    /** Hide terminals from screenshots, screen recording and the recents screen. */
-    val secureScreen: Boolean = true,
+    /** Hide terminals from screenshots, screen recording and the recents screen (off: screenshots allowed). */
+    val secureScreen: Boolean = false,
     val keepScreenOn: Boolean = true,
     val fontSize: Int = 13,
 )
@@ -149,7 +149,7 @@ class Prefs(context: Context) {
         requireUnlock = sp.getBoolean("requireUnlock", false),
         alerts = sp.getBoolean("alerts", true),
         stayConnected = sp.getBoolean("stayConnected", true),
-        secureScreen = sp.getBoolean("secureScreen", true),
+        secureScreen = sp.getBoolean("secureScreen", false),
         keepScreenOn = sp.getBoolean("keepScreenOn", true),
         fontSize = sp.getInt("fontSize", 13).coerceIn(FONT_SIZES),
     )

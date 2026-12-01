@@ -79,8 +79,9 @@ fun StatusChip(phase: Phase) {
 }
 
 /**
- * Keeps the window out of screenshots, screen recordings and the recents
- * screen while the setting is on (the default): terminals show secrets.
+ * Keeps the terminal screen out of screenshots, screen recordings and the
+ * recents screen while Hide terminals is on (it is off by default, so
+ * screenshots work). Screens without terminal output can always be captured.
  */
 @Composable
 fun SecureWindow(activity: FragmentActivity) {

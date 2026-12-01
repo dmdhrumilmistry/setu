@@ -1,8 +1,8 @@
 // The Android app's terminal page (android/app/src/main/assets/terminal) in
-// headless Chromium, with a stand-in for the app's setuBridge: output is
-// drawn and acknowledged, keys and the key bar send input, Ctrl arms, a
+// headless Chromium, with a stand-in for the app's setuBridge: the terminal
+// fills the screen, output is drawn and acknowledged, typing sends input, a
 // view-only session sends nothing, and the page asks for nothing but its
-// own files. Run: node android/test/terminal-page.mjs
+// own files. (The key row and input bar are native, in TerminalActivity.) Run: node android/test/terminal-page.mjs
 // (needs playwright; set PLAYWRIGHT_MODULE to its path if it is elsewhere)
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -54,7 +54,9 @@ try {
   await p.waitForFunction(() => window.sent.some((m) => m.t === 'ready'));
   const sent = () => p.evaluate(() => window.sent.splice(0));
   const first = await sent();
-  assert.ok(first.some((m) => m.t === 'size' && m.cols > 10 && m.rows > 5), 'reports its size');
+  // 700 px of 13 px text: the terminal must fill it, not collapse to a row.
+  const size = first.filter((m) => m.t === 'size').pop();
+  assert.ok(size && size.cols > 30 && size.rows > 25, `fills the screen (got ${JSON.stringify(size)})`);
 
   // Output is drawn, then acknowledged once per batch.
   const b64 = Buffer.from('hello \x1b[32mgreen\x1b[0m\r\nsecond line').toString('base64');
@@ -72,18 +74,14 @@ try {
   await p.waitForFunction(() => window.sent.some((m) => m.t === 'copy'));
   assert.equal((await sent()).find((m) => m.t === 'copy').s, '', 'reset clears');
 
-  // Typing, the key bar, and Ctrl then a key.
-  await p.locator('.xterm-helper-textarea').focus();
+  // Typing into the terminal, after the app asks it to take the keyboard.
+  await p.evaluate(() => window.deliver({ t: 'focus' }));
+  assert.ok(await p.evaluate(() => document.activeElement?.classList.contains('xterm-helper-textarea')), 'focus takes the keyboard');
   await p.keyboard.type('ls');
   await p.keyboard.press('Enter');
-  await p.locator('#keys button[data-key="esc"]').click();
-  await p.locator('#keys button[data-key="up"]').click();
-  await p.locator('#keys button[data-key="ctrl"]').click();
-  assert.equal(await p.locator('#keys button[data-key="ctrl"]').getAttribute('aria-pressed'), 'true');
-  await p.locator('.xterm-helper-textarea').focus();
-  await p.keyboard.type('c');
+  await p.keyboard.press('ArrowUp');
   const input = (await sent()).filter((m) => m.t === 'in').map((m) => m.d).join('');
-  assert.equal(input, 'ls\r\x1b\x1b[A\x03', 'sends typed keys, key bar keys and Ctrl+C');
+  assert.equal(input, 'ls\r\x1b[A', 'sends typed keys');
 
   // Paste goes through xterm (bracketed when the program asked for it).
   await p.evaluate(() => window.deliver({ t: 'out', d: btoa('\x1b[?2004h') }));
@@ -97,7 +95,6 @@ try {
   await p.keyboard.type('x');
   await p.evaluate(() => window.deliver({ t: 'paste', s: 'nope' }));
   assert.equal((await sent()).filter((m) => m.t === 'in' || m.t === 'bin').length, 0, 'view-only sends nothing');
-  assert.equal(await p.locator('#keys').isVisible(), false, 'view-only hides the key bar');
 
   // The bell is passed on.
   await p.evaluate(() => window.deliver({ t: 'out', d: btoa('\x07') }));

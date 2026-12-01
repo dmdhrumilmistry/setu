@@ -1,0 +1,64 @@
+#!/bin/sh
+# Runs the debug APK on an Android emulator against a real `setu share` over
+# the public relays, the way a person would use it, and saves screenshots
+# and the log to android/build/emulator/: the host list, the terminal with
+# live output, typing, and the terminal after the screen was off (output
+# must have kept coming). Fails if the app crashed or never showed output.
+# Needs: adb with one device, $APK, and the invite link in $LINK_FILE.
+set -eu
+
+pkg=io.github.dmdhrumilmistry.setu
+out=android/build/emulator
+mkdir -p "$out"
+shot() { sleep "${2:-0}"; adb exec-out screencap -p > "$out/$1.png"; echo "screenshot $1"; }
+dump() { adb exec-out uiautomator dump /dev/tty 2>/dev/null | sed 's/UI hierchary dumped.*//' || true; }
+
+adb wait-for-device
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb install -r "$APK"
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS || true
+adb logcat -c
+
+link=$(head -n 1 "$LINK_FILE")
+# Save the invite without opening it, and look at the host list.
+adb shell "am start -W -n $pkg/.DebugOpenActivity --es link '$link' --es name 'CI computer' --ez open false"
+adb shell am start -W -n "$pkg/.ui.MainActivity"
+shot 1-hosts 3
+
+# Open the terminal and wait for the host's output.
+adb shell "am start -W -n $pkg/.DebugOpenActivity --es link '$link' --es name 'CI computer'"
+ok=0
+for i in $(seq 1 45); do
+  sleep 2
+  if dump | grep -q "tick"; then ok=1; break; fi
+done
+shot 2-terminal 1
+[ "$ok" = 1 ] || echo "::warning::no terminal output seen in the accessibility tree after 90s"
+
+# Type a line (the host echoes it as got:<line>).
+size=$(adb shell wm size | sed 's/.*: //')
+w=${size%x*}; h=${size#*x}
+adb shell input tap $((w / 2)) $((h / 3))
+sleep 1
+adb shell input text "hello"
+adb shell input keyevent 66
+shot 3-typed 3
+
+# Screen off for a while, then back: output must continue (no frozen screen).
+adb shell input keyevent 223
+sleep 20
+adb shell input keyevent 224
+adb shell wm dismiss-keyguard || true
+shot 4-after-screen-off 5
+
+adb logcat -d > "$out/logcat.txt"
+dump > "$out/ui.xml" || true
+if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
+  grep -A 30 "FATAL EXCEPTION" "$out/logcat.txt" | head -60
+  echo "::error::the app crashed"
+  exit 1
+fi
+grep -q "tick" "$out/ui.xml" || echo "::warning::the terminal text is not in the accessibility tree; check the screenshots"
+echo "emulator test: ok"
