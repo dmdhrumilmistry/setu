@@ -52,8 +52,15 @@ data class ReadyInfo(
     val auth: String,
     val approval: String,
     val resumable: Boolean,
+    /** A remote desktop share, not a terminal. */
+    val desktop: Boolean = false,
+    val hostOS: String = "",
+    val audio: Boolean = false,
 ) {
-    constructor(r: Ready) : this(r.role, r.viewOnly, r.command, r.host, r.verification, r.auth, r.approval, r.resumable)
+    constructor(r: Ready) : this(
+        r.role, r.viewOnly, r.command, r.host, r.verification, r.auth, r.approval, r.resumable,
+        r.desktop, r.hostOS, r.audio,
+    )
 
     val authDescription: String
         get() = when (auth) {
@@ -123,6 +130,17 @@ class OutputRing(private val capacity: Int) {
         val nl = out.indexOf('\n'.code.toByte())
         return if (nl < 0) out else out.copyOfRange(nl + 1, out.size)
     }
+}
+
+/**
+ * Where a remote desktop goes while its screen is showing: the web client's
+ * viewer (web/js/desktop.mjs) in the app's desktop page. Calls come from the
+ * core's threads.
+ */
+interface DesktopSink {
+    fun screen(data: ByteArray)
+    fun sound(data: ByteArray)
+    fun control(json: String)
 }
 
 /**
@@ -196,6 +214,12 @@ class TerminalSession internal constructor(
     @Volatile private var core: Session? = null
     @Volatile private var bridge: Bridge? = null
     @Volatile private var size: Pair<Int, Int>? = null
+    @Volatile private var desktopSink: DesktopSink? = null
+    /** The host's last "screen" (displays and sizes): a desktop view that opens later needs it first. */
+    @Volatile private var lastScreen: String? = null
+    private val _connections = MutableStateFlow(0)
+    /** Counts connections (resumes included), so a desktop view can tell it reconnected. */
+    val connections: StateFlow<Int> = _connections.asStateFlow()
 
     internal fun start(link: String, token: ByteArray?) {
         bridge?.detached = true
@@ -276,6 +300,29 @@ class TerminalSession internal constructor(
         detach(sink)
     }
 
+    // ---- remote desktop ----
+
+    /** A desktop viewer's control frame (JSON) for the host; the core accepts only desktop messages. */
+    fun sendControl(json: String) {
+        try {
+            core?.sendControl(json)
+        } catch (_: Exception) {
+            // not connected, or not a desktop message: dropped
+        }
+    }
+
+    /** Shows the desktop on a viewer: it gets the screen layout, then the host repaints everything. */
+    fun attachDesktop(s: DesktopSink) {
+        desktopSink = s
+        lastScreen?.let { s.control(it) }
+        core?.refreshScreen()
+        _unseen.value = false
+    }
+
+    fun detachDesktop(s: DesktopSink?) {
+        if (desktopSink === s) desktopSink = null
+    }
+
     /** Shows output on a screen: it is reset and redrawn from the kept output. */
     fun attach(s: OutputSink) {
         lock.withLock {
@@ -328,6 +375,7 @@ class TerminalSession internal constructor(
             val r = ReadyInfo(info)
             session._ready.value = r
             session._prompt.value = null
+            session._connections.value++
             session.registry.connected(session, r)
         }
 
@@ -350,6 +398,25 @@ class TerminalSession internal constructor(
 
         override fun onNotice(message: String?) {
             if (!detached) session._notice.value = message
+        }
+
+        // A desktop's screen updates are not kept: the host acknowledges
+        // frames, so it simply waits while no viewer shows them, and
+        // repaints everything when one attaches.
+        override fun onScreen(data: ByteArray?) {
+            if (detached || data == null) return
+            val s = session.desktopSink
+            if (s == null) session._unseen.value = true else s.screen(data)
+        }
+
+        override fun onSound(data: ByteArray?) {
+            if (!detached && data != null) session.desktopSink?.sound(data)
+        }
+
+        override fun onControl(message: String?) {
+            if (detached || message == null) return
+            if (message.contains("\"t\":\"screen\"")) session.lastScreen = message
+            session.desktopSink?.control(message)
         }
 
         override fun onLog(message: String?) {

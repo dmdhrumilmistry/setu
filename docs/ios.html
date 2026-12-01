@@ -126,6 +126,15 @@ open (Settings &gt; Keep the screen on).</li>
 </ul>
 <p>Up to eight terminals can be open at once. Each keeps its screen while you
 move between them or leave the app.</p>
+<h2 id="remote-desktops">Remote desktops</h2>
+<p>Invites from <code>setu desktop</code> open the remote computer's screen instead of a
+terminal. The app shows it with the same viewer as the web client, so
+everything in <a href="desktop.html#using-it">Remote desktop</a> works the same: tap to
+click, drag with one finger to drag, press and hold to right-click, drag
+with two fingers to scroll, <strong>Keyboard</strong> to type, <strong>Send keys...</strong> for shortcuts, the clipboard
+panel, display and quality switches, and the remote computer's sound when the
+host shares it. In the background it behaves like a terminal, and the screen repaints when
+you come back.</p>
 <h2 id="in-the-background">In the background</h2>
 <p>The command runs on your computer, not on the phone, so it never stops
 because of what the phone does. What the app manages is your connection to it.</p>
@@ -207,8 +216,9 @@ share restarted). Shares started with <code>--password-every-join</code> always 
 allowed in iOS Settings, and that Background App Refresh is on for setu
 (Settings &gt; General &gt; Background App Refresh). iOS runs it less often for
 apps you rarely open.</p>
-<p><strong>A remote desktop link does not open</strong>: the app joins terminals only. Open
-desktop links in Safari.</p>
+<p><strong>A remote desktop looks frozen after switching apps</strong>: it repaints when
+the app is in front again. If it stays frozen, the computer may have stopped
+<code>setu desktop</code>; check the connection details.</p>
 
     </article>
     <nav class="pager" aria-label="Previous and next page">
@@ -226,6 +236,7 @@ desktop links in Safari.</p>
       <li class="l2"><a href="#getting-the-app">Getting the app</a></li>
       <li class="l2"><a href="#adding-a-computer">Adding a computer</a></li>
       <li class="l2"><a href="#using-the-terminal">Using the terminal</a></li>
+      <li class="l2"><a href="#remote-desktops">Remote desktops</a></li>
       <li class="l2"><a href="#in-the-background">In the background</a></li>
       <li class="l2"><a href="#security">Security</a></li>
       <li class="l2"><a href="#troubleshooting">Troubleshooting</a></li>

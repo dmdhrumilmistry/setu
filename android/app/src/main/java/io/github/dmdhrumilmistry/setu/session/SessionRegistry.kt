@@ -194,7 +194,7 @@ class SessionRegistry(
 
     internal fun connected(s: TerminalSession, r: ReadyInfo) {
         val h = hosts.host(s.hostId) ?: return
-        hosts.save(h.copy(hostName = r.hostName, command = r.command, viewOnly = r.viewOnly, lastConnectedAt = System.currentTimeMillis()))
+        hosts.save(h.copy(hostName = r.hostName, command = r.command, viewOnly = r.viewOnly, desktop = r.desktop, lastConnectedAt = System.currentTimeMillis()))
     }
 
     internal fun phaseChanged(s: TerminalSession, p: Phase) {

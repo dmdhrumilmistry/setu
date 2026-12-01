@@ -114,9 +114,45 @@ val vendorTerminalAssets = tasks.register<VendorTerminalAssets>("vendorTerminalA
     vendor.set(rootProject.layout.projectDirectory.dir("../web/vendor"))
 }
 
+/**
+ * The remote desktop screen: the page shared with the iOS app
+ * (mobile/desktop) and the web client's own viewer it runs (web/js:
+ * desktop.mjs, keymap.mjs, audio.mjs, upload.mjs, and web/style.css), laid
+ * out as the apps serve them: app/desktop/, app/js/, app/style.css. Taking
+ * them from the web client, not a copy, keeps one desktop protocol.
+ */
+abstract class SharedDesktopAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val web: DirectoryProperty
+
+    @get:InputDirectory
+    abstract val page: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile.resolve("app")
+        out.deleteRecursively()
+        page.get().asFile.copyRecursively(out.resolve("desktop"))
+        val js = web.get().asFile.resolve("js")
+        for (name in listOf("desktop.mjs", "keymap.mjs", "audio.mjs", "upload.mjs")) {
+            js.resolve(name).copyTo(out.resolve("js/$name"))
+        }
+        web.get().asFile.resolve("style.css").copyTo(out.resolve("style.css"))
+    }
+}
+
+val sharedDesktopAssets = tasks.register<SharedDesktopAssets>("sharedDesktopAssets") {
+    web.set(rootProject.layout.projectDirectory.dir("../web"))
+    page.set(rootProject.layout.projectDirectory.dir("../mobile/desktop"))
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(vendorTerminalAssets, VendorTerminalAssets::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(sharedDesktopAssets, SharedDesktopAssets::outputDir)
     }
 }
 

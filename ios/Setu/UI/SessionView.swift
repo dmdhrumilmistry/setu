@@ -9,8 +9,18 @@ struct SessionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showInfo = false
 
+    private var isDesktop: Bool { controller.ready?.desktop == true }
+
     var body: some View {
-        TerminalContainer(controller: controller)
+        Group {
+            if isDesktop {
+                DesktopContainer(view: controller.desktop)
+                    .onAppear { controller.desktop.show() }
+                    .onDisappear { controller.desktop.hide() }
+            } else {
+                TerminalContainer(controller: controller)
+            }
+        }
             .background(Color.terminalBackground)
             .overlay(alignment: .top) { banner }
             .overlay { if controller.phase.isOver { EndedCard(controller: controller, onClose: closeSession) } }
@@ -74,12 +84,16 @@ struct SessionView: View {
 
     private var menu: some View {
         Menu {
-            Button { controller.paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                .disabled(controller.phase != .connected || controller.ready?.viewOnly != false)
+            if !isDesktop {
+                Button { controller.paste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                    .disabled(controller.phase != .connected || controller.ready?.viewOnly != false)
+            }
             Button { showInfo = true } label: { Label("Connection details", systemImage: "info.circle") }
-            Section("Text size") {
-                Button { change(font: +1) } label: { Label("Larger", systemImage: "textformat.size.larger") }
-                Button { change(font: -1) } label: { Label("Smaller", systemImage: "textformat.size.smaller") }
+            if !isDesktop {
+                Section("Text size") {
+                    Button { change(font: +1) } label: { Label("Larger", systemImage: "textformat.size.larger") }
+                    Button { change(font: -1) } label: { Label("Smaller", systemImage: "textformat.size.smaller") }
+                }
             }
             Button(role: .destructive, action: closeSession) { Label("Disconnect", systemImage: "xmark.circle") }
         } label: {
@@ -199,5 +213,32 @@ final class TerminalHostView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         terminal?.frame = bounds
+    }
+}
+
+/// Hosts the remote desktop's web view (DesktopWebView), which, like the
+/// terminal, outlives this screen.
+struct DesktopContainer: UIViewRepresentable {
+    let view: DesktopWebView
+
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        attach(view.webView, to: host)
+        return host
+    }
+
+    func updateUIView(_ host: UIView, context: Context) {
+        if view.webView.superview !== host { attach(view.webView, to: host) }
+    }
+
+    static func dismantleUIView(_ host: UIView, coordinator: Void) {
+        host.subviews.forEach { $0.removeFromSuperview() }
+    }
+
+    private func attach(_ web: UIView, to host: UIView) {
+        web.removeFromSuperview()
+        web.frame = host.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.addSubview(web)
     }
 }

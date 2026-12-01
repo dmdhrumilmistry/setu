@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"runtime"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"github.com/dmdhrumilmistry/setu/internal/audit"
+	"github.com/dmdhrumilmistry/setu/internal/desktop"
+	"github.com/dmdhrumilmistry/setu/internal/desktop/desktoptest"
 	"github.com/dmdhrumilmistry/setu/internal/host"
 	"github.com/dmdhrumilmistry/setu/internal/link"
 	"github.com/dmdhrumilmistry/setu/internal/nostr/relaytest"
@@ -70,6 +73,8 @@ type recorder struct {
 	token   []byte
 	prompts []int
 	answer  func(kind int) // answers prompts
+	screen  [][]byte
+	ctls    []string
 	changed chan struct{}
 	t       *testing.T
 }
@@ -143,6 +148,39 @@ func (r *recorder) OnNotice(msg string) {
 }
 
 func (r *recorder) OnLog(msg string) { r.t.Logf("session: %s", msg) }
+
+func (r *recorder) OnScreen(b []byte) {
+	r.mu.Lock()
+	r.screen = append(r.screen, append([]byte(nil), b...))
+	r.mu.Unlock()
+	r.note()
+}
+
+func (r *recorder) OnSound([]byte) {}
+
+func (r *recorder) OnControl(m string) {
+	r.mu.Lock()
+	r.ctls = append(r.ctls, m)
+	r.mu.Unlock()
+	r.note()
+}
+
+// frames counts the frame ends received and the pixel area of the tiles
+// since the n-th one.
+func (r *recorder) framesSince(n int) (ends, area int) {
+	seen := 0
+	for _, b := range r.screen {
+		switch b[0] {
+		case desktop.MsgTile:
+			if seen >= n {
+				area += int(binary.LittleEndian.Uint16(b[6:])) * int(binary.LittleEndian.Uint16(b[8:]))
+			}
+		case desktop.MsgFrameEnd:
+			seen++
+		}
+	}
+	return seen, area
+}
 
 // until waits for cond (called with the lock held).
 func (r *recorder) until(t *testing.T, what string, cond func() bool) {
@@ -568,4 +606,55 @@ func (p *pairStore) Pair(v *secure.PasswordVerifier, fp, binding string, _ audit
 	p.pairing = nil
 	p.known[fp] = binding
 	return nil
+}
+
+// TestSessionDesktop: a remote desktop share through the mobile core, the
+// way the apps' viewer (web/js/desktop.mjs) drives it: the screen arrives,
+// JSON input reaches the host, only desktop messages may be sent, and
+// RefreshScreen repaints everything even when the last frame went
+// unacknowledged (the view was hidden).
+func TestSessionDesktop(t *testing.T) {
+	scr := desktoptest.New(desktop.Display{Name: "main", W: 320, H: 200, Primary: true})
+	inv := startHost(t, func(c *host.Config) {
+		c.Command = nil
+		c.Desktop = &host.DesktopConfig{Screen: scr, FPS: 30, Display: -1}
+	})
+	r := newRecorder(t)
+	s := newSession(t, inv, config(), newEnclave(t), r)
+	r.until(t, "connected", func() bool { return r.last() == StateConnected && len(r.ready) == 1 })
+	if rd := r.ready[0]; !rd.Desktop || rd.HostOS == "" || !rd.Resumable {
+		t.Fatalf("ready %+v", rd)
+	}
+	r.until(t, "screen info", func() bool { return len(r.ctls) > 0 && strings.Contains(r.ctls[0], `"t":"screen"`) })
+	r.until(t, "first frame", func() bool { n, _ := r.framesSince(0); return n >= 1 })
+	if _, area := r.framesSince(0); area < 320*200 {
+		t.Fatalf("first frame covers %d pixels", area)
+	}
+
+	// Input as the viewer sends it.
+	for _, m := range []string{`{"t":"pointer","x":30,"y":40,"buttons":1}`, `{"t":"pointer","x":30,"y":40}`, `{"t":"key","key":"KeyA","down":true}`, `{"t":"key","key":"KeyA"}`} {
+		if err := s.SendControl(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(scr.Events()) < 6 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := strings.Join(scr.Events(), "|"); got != "move 30,40|button 1 true|move 30,40|button 1 false|key KeyA true|key KeyA false" {
+		t.Fatalf("host events %q", got)
+	}
+	for _, m := range []string{`{"t":"auth","proof":"AAAA"}`, `{"t":"resize","cols":1,"rows":1}`, `not json`} {
+		if err := s.SendControl(m); err == nil {
+			t.Errorf("sent a non-desktop control %s", m)
+		}
+	}
+
+	// Nothing acknowledged the first frame (the view was hidden): a refresh
+	// must still bring the whole screen again.
+	r.mu.Lock()
+	before, _ := r.framesSince(0)
+	r.mu.Unlock()
+	s.RefreshScreen()
+	r.until(t, "repaint", func() bool { n, area := r.framesSince(before); return n > before && area >= 320*200 })
 }

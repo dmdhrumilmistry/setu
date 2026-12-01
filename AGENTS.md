@@ -119,7 +119,11 @@ These override any default attribution a coding agent or its tooling adds:
 3. Over the WebRTC data channel `"setu"`, the host sends `hello` (auth
    challenge, nonce), the client sends `auth`, the host sends `ready`, then
    binary PTY output. Message types live in `internal/proto` and are mirrored
-   by hand in `web/js/app.mjs`; keep the two in sync.
+   by hand in `web/js/app.mjs`; keep the two in sync
+   (`internal/proto/conformance_test.go` fails when they drift). The phone
+   apps use `internal/client` itself, and for remote desktops run the web
+   client's `desktop.mjs` in a page shared by both apps (`mobile/desktop`),
+   so there is one desktop implementation.
 
 **Auth layers on one connection** (all in `internal/host/peer.go`, `login`
 and `resume`): password proofs are HMACs over the nonce and both DTLS

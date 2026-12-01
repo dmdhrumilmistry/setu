@@ -19,6 +19,9 @@ For a desktop you can reach at any time, create an
 [always-on remote desktop](service.md#always-on-remote-desktop) profile with
 `setu service add --desktop`.
 
+The [Android](android.md) and [iOS](ios.md) apps open desktop invites too,
+with the same viewer as the browser.
+
 ## Platforms
 
 | Host | Capture | Input | Clipboard |

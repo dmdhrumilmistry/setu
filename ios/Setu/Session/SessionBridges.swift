@@ -64,6 +64,25 @@ final class ListenerBridge: NSObject, SetukitListenerProtocol {
         onMain { $0.handleNotice(m) }
     }
 
+    // Remote desktop: frames are acknowledged by the viewer, so the host
+    // never sends faster than the page draws.
+    func onScreen(_ data: Data?) {
+        guard let data, !data.isEmpty else { return }
+        let copy = Data(data)
+        onMain { $0.handleScreen(copy) }
+    }
+
+    func onSound(_ data: Data?) {
+        guard let data, !data.isEmpty else { return }
+        let copy = Data(data)
+        onMain { $0.handleSound(copy) }
+    }
+
+    func onControl(_ message: String?) {
+        guard let message else { return }
+        onMain { $0.handleControl(message) }
+    }
+
     func onLog(_ message: String?) {
         #if DEBUG
         print("[setu] \(message ?? "")")
@@ -126,6 +145,10 @@ struct ReadyInfo: Equatable {
     var approval: String
     var resumed: Bool
     var resumable: Bool
+    /// A remote desktop share, not a terminal.
+    var desktop: Bool
+    var hostOS: String
+    var audio: Bool
 
     init(_ r: SetukitReady) {
         role = r.role
@@ -137,6 +160,9 @@ struct ReadyInfo: Equatable {
         approval = r.approval
         resumed = r.resumed
         resumable = r.resumable
+        desktop = r.desktop
+        hostOS = r.hostOS
+        audio = r.audio
     }
 
     var authDescription: String {

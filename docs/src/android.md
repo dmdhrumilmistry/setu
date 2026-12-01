@@ -62,6 +62,17 @@ devices lets this phone in without one.
 
 Up to eight terminals can be open at once.
 
+## Remote desktops
+
+Invites from `setu desktop` open the remote computer's screen instead of a
+terminal. The app shows it with the same viewer as the web client, so
+everything in [Remote desktop](desktop.md#using-it) works the same: tap to
+click, drag with one finger to drag, press and hold to right-click, drag
+with two fingers to scroll, **Keyboard** to type, **Send keys...** for shortcuts, the clipboard
+panel, display and quality switches, and the remote computer's sound when the
+host shares it. The connection stays in the background like a terminal's;
+the screen repaints when you come back.
+
 ## In the background
 
 Android lets an app keep working while it shows a notification, so the app
@@ -118,5 +129,6 @@ the screen off**, and set setu to **Unrestricted** in battery settings.
 **"Update Android System WebView"**: the terminal needs a WebView from 2020
 or later. Update it from the Play Store or your phone's app store.
 
-**A remote desktop link does not open**: the app joins terminals only. Open
-desktop links in the browser.
+**A remote desktop looks frozen after switching apps**: it repaints when
+the app is in front again. If it stays frozen, the computer may have stopped
+`setu desktop`; check the connection details.

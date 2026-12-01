@@ -24,6 +24,8 @@ data class Host(
     val hostName: String? = null,
     val command: String? = null,
     val viewOnly: Boolean? = null,
+    /** A remote desktop share (`setu desktop`), not a terminal. */
+    val desktop: Boolean? = null,
     val lastConnectedAt: Long? = null,
 )
 

@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
     paths:
+      - web/js/**
+      - web/style.css
       - android/**
       - mobile/**
       - web/vendor/**
@@ -19,6 +21,8 @@ on:
       - .github/workflows/android.yml
   pull_request:
     paths:
+      - web/js/**
+      - web/style.css
       - android/**
       - mobile/**
       - web/vendor/**
@@ -62,6 +66,7 @@ jobs:
         run: |
           npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
           node android/test/terminal-page.mjs
+          node mobile/test/desktop-page.mjs
       - name: keep the debug APK and reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -100,6 +105,16 @@ jobs:
             > "$RUNNER_TEMP/host.log" 2>&1 &
           for i in $(seq 1 30); do [ -s "$RUNNER_TEMP/link" ] && break; sleep 1; done
           test -s "$RUNNER_TEMP/link"
+      - name: a remote desktop to join (Xvfb, with a clock on it)
+        run: |
+          sudo apt-get install -y xvfb x11-apps
+          Xvfb :99 -screen 0 1280x800x24 > /dev/null 2>&1 &
+          sleep 2
+          DISPLAY=:99 xclock -geometry 500x500+390+150 > /dev/null 2>&1 &
+          DISPLAY=:99 nohup "$RUNNER_TEMP/setu" desktop --link-file "$RUNNER_TEMP/desk-link" \
+            > "$RUNNER_TEMP/desk.log" 2>&1 &
+          for i in $(seq 1 30); do [ -s "$RUNNER_TEMP/desk-link" ] && break; sleep 1; done
+          test -s "$RUNNER_TEMP/desk-link"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -107,10 +122,12 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: APK="$(find dl -name '*.apk' | head -n 1)" LINK_FILE="$RUNNER_TEMP/link" sh android/test/emulator.sh
+          script: APK="$(find dl -name '*.apk' | head -n 1)" LINK_FILE="$RUNNER_TEMP/link" DESK_LINK_FILE="$RUNNER_TEMP/desk-link" sh android/test/emulator.sh
       - name: host log
         if: always()
-        run: sed -E 's/(k=)[A-Za-z0-9_-]+/\1<secret>/g' "$RUNNER_TEMP/host.log" | tail -40
+        run: |
+          sed -E 's/(k=)[A-Za-z0-9_-]+/\1<secret>/g' "$RUNNER_TEMP/host.log" | tail -40
+          sed -E 's/(k=)[A-Za-z0-9_-]+/\1<secret>/g' "$RUNNER_TEMP/desk.log" | tail -40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
