@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -42,9 +41,42 @@ type Options struct {
 	// automatically next time (see secure.LoadOrCreateDeviceKey). nil
 	// sends no key.
 	DeviceKey *secure.DeviceKey
+	// Signer is used instead of DeviceKey when DeviceKey is nil: a key the
+	// client cannot read, such as one in a phone's secure hardware (the
+	// iOS app keeps its key in the Secure Enclave).
+	Signer DeviceSigner
 	// NoReconnect turns off reconnecting after a dropped connection.
 	NoReconnect bool
 }
+
+// DeviceSigner proves which device is joining by signing the transcript of
+// one connection (secure.DeviceTranscript). *secure.DeviceKey is one; the
+// mobile apps implement it over a hardware-backed key.
+type DeviceSigner interface {
+	// Public is the 65-byte uncompressed P-256 public key.
+	Public() []byte
+	// Sign returns the P1363 (r||s, 64 bytes) signature of the transcript
+	// for this nonce and pair of DTLS fingerprints.
+	Sign(nonce []byte, fpA, fpB string) ([]byte, error)
+}
+
+// signer returns the device key to prove, or nil for none.
+func (o Options) signer() DeviceSigner {
+	if o.DeviceKey != nil {
+		return o.DeviceKey
+	}
+	return o.Signer
+}
+
+// ErrHostRejected is wrapped by the error of a join the host refused during
+// signaling (an invite that is disabled, full or blocks this client).
+var ErrHostRejected = errors.New("host rejected the connection")
+
+// HostError is an error the host reported during the handshake (a wrong
+// password, a device it does not admit): retrying does not help.
+type HostError struct{ Msg string }
+
+func (e *HostError) Error() string { return "host: " + e.Msg }
 
 // ErrDetached is returned when the user typed the ~. escape.
 var ErrDetached = errors.New("detached")
@@ -124,7 +156,48 @@ func (c *Conn) Resume(ctx context.Context) (*Conn, error) {
 type resumeState struct {
 	token []byte
 	pos   int64
+	noPos bool // the client has no output: replay everything
 }
+
+// ResumeToken returns a copy of the current resume token, or nil when the
+// host cannot resume this connection. A client that may be stopped before
+// it reconnects (a phone app iOS terminates in the background) keeps it, in
+// storage only this device can read, and passes it to DialResume.
+func (c *Conn) ResumeToken() []byte {
+	if !c.CanResume() {
+		return nil
+	}
+	return append([]byte(nil), c.token...)
+}
+
+// DialResume resumes a session from a token kept by an earlier connection
+// (Conn.ResumeToken). pos is the output position the client still has; nil
+// asks the host to replay its whole buffer, for a client that lost its
+// screen (Resumed is then false). The token is single use: keep the new
+// connection's one instead.
+func DialResume(ctx context.Context, invite string, opt Options, token []byte, pos *int64) (*Conn, error) {
+	if len(token) != secure.ResumeTokenSize {
+		return nil, ErrResumeRejected
+	}
+	rs := &resumeState{token: append([]byte(nil), token...), noPos: pos == nil}
+	if pos != nil {
+		rs.pos = *pos
+	}
+	return dial(ctx, invite, opt, rs)
+}
+
+// SetHidden tells the host whether the client is in the background. The
+// host then keeps the session resumable for longer after the connection
+// drops and does not count missing pings against it, as for a browser tab
+// the user switched away from.
+func (c *Conn) SetHidden(hidden bool) error {
+	return sendCtl(c.dc, proto.Control{T: proto.CtlVisibility, Hidden: hidden})
+}
+
+// Ping asks the host for a pong (a Control with T == proto.CtlPong on Ctl),
+// so a client can tell a live connection from a dead one at once instead
+// of waiting for ICE to notice. Only hosts that resume answer.
+func (c *Conn) Ping() error { return sendCtl(c.dc, proto.Control{T: proto.CtlPing}) }
 
 // Write sends keystrokes (ignored by the host for view-only clients).
 func (c *Conn) Write(b []byte) error { return c.dc.Send(b) }
@@ -364,7 +437,7 @@ func signalNostr(ctx context.Context, secretStr string, relays []string, resumeI
 		}
 		switch m.Type {
 		case proto.SigReject:
-			finish(result{err: fmt.Errorf("host rejected the connection: %s", m.Reason)})
+			finish(result{err: fmt.Errorf("%w: %s", ErrHostRejected, m.Reason)})
 		case proto.SigOffer:
 			gotOffer.Do(func() {
 				go func() {
@@ -469,12 +542,12 @@ func handshake(ctx context.Context, p *peerConn, opt Options, rs *resumeState) (
 	}
 	newAuth := func(hello proto.Control) (proto.Control, error) {
 		auth := proto.Control{T: proto.CtlAuth, Client: opt.Info}
-		if opt.DeviceKey != nil {
-			sig, err := opt.DeviceKey.Sign(hello.Nonce, localFP, remoteFP)
+		if key := opt.signer(); key != nil {
+			sig, err := key.Sign(hello.Nonce, localFP, remoteFP)
 			if err != nil {
 				return auth, err
 			}
-			auth.DeviceKey, auth.DeviceSig = opt.DeviceKey.Public(), sig
+			auth.DeviceKey, auth.DeviceSig = key.Public(), sig
 		}
 		return auth, nil
 	}
@@ -501,11 +574,14 @@ func handshake(ctx context.Context, p *peerConn, opt Options, rs *resumeState) (
 				switch {
 				case rs != nil:
 					// The resume token replaces the password proof.
-					pos := rs.pos
-					auth.Resume, auth.Pos = rs.token, &pos
-				case c.Auth == proto.AuthDevice && opt.DeviceKey == nil:
+					auth.Resume = rs.token
+					if !rs.noPos {
+						pos := rs.pos
+						auth.Pos = &pos
+					}
+				case c.Auth == proto.AuthDevice && opt.signer() == nil:
 					return nil, errors.New("this host admits only paired devices, and this client has no device key (do not use --no-remember)")
-				case c.Auth == proto.AuthPassword && c.DeviceAuth && opt.DeviceKey != nil:
+				case c.Auth == proto.AuthPassword && c.DeviceAuth && opt.signer() != nil:
 					// Try this device first: a host that remembers it does not
 					// need the password again, and asks for it (CtlSecret) if not.
 				case c.Auth == proto.AuthPassword:
@@ -544,7 +620,7 @@ func handshake(ctx context.Context, p *peerConn, opt Options, rs *resumeState) (
 				if rs != nil && c.Msg == proto.ErrResume {
 					return nil, ErrResumeRejected
 				}
-				return nil, fmt.Errorf("host: %s", c.Msg)
+				return nil, &HostError{Msg: c.Msg}
 			}
 		case <-closed:
 			return nil, errors.New("host closed the connection")
@@ -777,7 +853,7 @@ func (conn *Conn) reconnect(ctx context.Context, cause error, input <-chan []byt
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if errors.Is(r.err, ErrResumeRejected) || strings.HasPrefix(r.err.Error(), "host rejected") {
+		if errors.Is(r.err, ErrResumeRejected) || errors.Is(r.err, ErrHostRejected) {
 			return nil, fmt.Errorf("could not reconnect: %w", r.err)
 		}
 		if time.Now().After(deadline) {
