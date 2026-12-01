@@ -83,11 +83,13 @@ jobs:
             jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
           echo "simulator $udid"
           # The full log is kept as an artifact; show errors and results here.
+          # Signed to run locally (no team needed on the simulator): an unsigned
+          # app has no Keychain entitlement, and the tests exercise the Keychain.
           xcodebuild test \
             -project Setu.xcodeproj -scheme Setu \
             -destination "id=$udid" \
             -resultBundlePath build/Tests.xcresult \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/xcodebuild.log |
+            CODE_SIGN_IDENTITY=- 2>&1 | tee build/xcodebuild.log |
             { grep -E 'error:|warning: .*(isolat|Sendable)|[Tt]est.*(passed|failed)|^\s+(Testing|Plugin)|\*\* ' || true; }
       - name: device build (unsigned)
         working-directory: ios
