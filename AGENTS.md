@@ -71,9 +71,10 @@ checksummed (`SHA256SUMS`); change it only through `web/vendor/update.sh`.
 ## Releases
 
 Releases are automatic. When CI passes on `main`, `auto-release.yml` runs
-`tools/nextversion`. If anything that goes into the binary changed since the
+`tools/nextversion`. If anything that goes into the binary or the phone apps changed since the
 last tag (Go code under `cmd/` or `internal/` other than tests, `go.mod` or
-`go.sum`), it tags the commit. The version is bumped from the commit
+`go.sum`; the apps' shipped code under `mobile/setukit`, `android/app/src/main`
+and `ios/Setu`, and their build files), it tags the commit. The version is bumped from the commit
 messages: `feat` → minor, `type!:` or `BREAKING CHANGE:` → major (minor
 before v1), anything else → patch. Then `release.yml` builds every platform,
 smoke-tests the binary, signs SHA256SUMS with the `SETU_RELEASE_SIGNING_KEY`
