@@ -615,7 +615,7 @@ function setupTerminal() {
   const term = new Terminal({
     cursorBlink: true,
     fontSize: small ? 12 : 14,
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Symbols Nerd Font Mono", monospace',
     scrollback: 5000,
     macOptionIsMeta: true,
     theme: { background: '#0b0e14', foreground: '#d8dee9', cursor: '#7dd3fc' },
@@ -623,6 +623,15 @@ function setupTerminal() {
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open($('term'));
+  // The symbols font loads only when a prompt first draws one of its glyphs,
+  // after xterm.js has measured (and cached) that glyph's width without it, so
+  // icons would push the rest of the line out of its cells. Once it is in,
+  // a changed font family string makes xterm.js measure again.
+  document.fonts.addEventListener('loadingdone', (e) => {
+    if (!e.fontfaces.some((f) => f.family.includes('Symbols Nerd Font'))) return;
+    const family = term.options.fontFamily;
+    term.options.fontFamily = family.endsWith(' ') ? family.trimEnd() : `${family} `;
+  });
   state.term = term;
   state.fit = fit;
   const refit = () => { try { fit.fit(); } catch {} };

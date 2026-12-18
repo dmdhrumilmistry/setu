@@ -486,7 +486,7 @@ The iOS app (`ios/`, built with XcodeGen from `ios/project.yml`; `ios/README.md`
 - **ios/Setu/UI/SessionView.swift** — A terminal, full screen.<br>type SessionView, change, closeSession, capitalized, type BannerText, type EndedCard, type TerminalContainer, makeUIView, updateUIView, dismantleUIView, type TerminalHostView, attach, detach, layoutSubviews, type DesktopContainer, makeUIView, updateUIView, dismantleUIView, attach
 - **ios/Setu/UI/SettingsView.swift** — Preferences, this phone's device key, and how setu behaves in the background.<br>type SettingsView
 - **ios/Setu/UI/Sheets.swift** — Asks for the share's password or a pairing code.<br>type PromptSheet, submit, type SessionInfoView, type AddHostView, add
-- **ios/SetuTests/SetuTests.swift** — Each test uses its own Keychain service, removed afterwards, so tests never touch the app's real items.<br>scratchKeychain, type KeychainTests, testRoundTrip, type DeviceKeyTests, testSignsTheWayHostsVerify, type HostStoreTests, invite, testAddKeepsNoPairingCode, testSameShareUpdatesInsteadOfDuplicating, testRejectsBadLinks, type SettingsTests, testDefaultsAreSafe, type CoreBindingTests, testStatesMap
+- **ios/SetuTests/SetuTests.swift** — Each test uses its own Keychain service, removed afterwards, so tests never touch the app's real items.<br>scratchKeychain, type KeychainTests, testRoundTrip, type DeviceKeyTests, testSignsTheWayHostsVerify, type HostStoreTests, invite, testAddKeepsNoPairingCode, testSameShareUpdatesInsteadOfDuplicating, testRejectsBadLinks, type SettingsTests, testDefaultsAreSafe, type TerminalFontTests, testPromptSymbolsFallBackToTheBundledFont, type CoreBindingTests, testStatesMap
 
 ## Kotlin
 

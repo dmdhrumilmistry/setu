@@ -98,10 +98,12 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: a share to join
+        # Each tick carries Nerd Font prompt symbols (powerline, folder, git
+        # branch): the screenshots show them drawn, not as boxes.
         run: |
           go build -o "$RUNNER_TEMP/setu" ./cmd/setu
           nohup "$RUNNER_TEMP/setu" share --headless --link-file "$RUNNER_TEMP/link" -- \
-            sh -c 'while :; do echo "tick $(date +%T)"; sleep 2; done & while read l; do echo "got:$l"; done' \
+            sh -c 'while :; do printf "\356\202\266\357\201\273 tick %s\356\202\260 \356\202\240 main\n" "$(date +%T)"; sleep 2; done & while read l; do echo "got:$l"; done' \
             > "$RUNNER_TEMP/host.log" 2>&1 &
           for i in $(seq 1 30); do [ -s "$RUNNER_TEMP/link" ] && break; sleep 1; done
           test -s "$RUNNER_TEMP/link"

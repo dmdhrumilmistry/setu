@@ -116,6 +116,9 @@ func shippedApp(f string) bool {
 	case "mobile/go.mod", "mobile/go.sum", "ios/project.yml",
 		// The web viewer the apps run for remote desktops (and its styles).
 		"web/js/desktop.mjs", "web/js/keymap.mjs", "web/js/audio.mjs", "web/js/upload.mjs", "web/style.css",
+		// The terminal (xterm.js) and its symbols font, bundled by both apps.
+		"web/vendor/xterm.mjs", "web/vendor/xterm.css", "web/vendor/addon-fit.mjs",
+		"web/vendor/SymbolsNerdFontMono-Regular.ttf",
 		"android/build.gradle.kts", "android/settings.gradle.kts", "android/gradle.properties",
 		"android/app/build.gradle.kts", "android/app/proguard-rules.pro":
 		return true

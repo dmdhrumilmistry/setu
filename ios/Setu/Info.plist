@@ -61,6 +61,12 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).refresh</string>
 	</array>
+	<!-- Nerd Font symbols (from web/vendor): the terminal falls back to it for
+	     the icons shell prompts draw. -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>SymbolsNerdFontMono-Regular.ttf</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>setu uses the camera to scan the QR code of an invite. Nothing is recorded or sent anywhere.</string>
 	<key>NSFaceIDUsageDescription</key>
