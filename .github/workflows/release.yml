@@ -62,12 +62,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         if: steps.key.outputs.skip != '1'
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         if: steps.key.outputs.skip != '1'
         with:
           cache-disabled: true # a release builds from nothing a pull request wrote
@@ -92,7 +92,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mobile"
           cp "$apk" "$RUNNER_TEMP/mobile/setu-${TAG}-android.apk"
           rm -f "$RUNNER_TEMP/release.jks"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.key.outputs.skip != '1'
         with:
           name: mobile-android
@@ -127,7 +127,7 @@ jobs:
           mkdir -p build/ipa/Payload "$RUNNER_TEMP/mobile"
           cp -R build/Setu.xcarchive/Products/Applications/Setu.app build/ipa/Payload/
           (cd build/ipa && zip -qry "$RUNNER_TEMP/mobile/setu-${TAG}-ios-unsigned.ipa" Payload)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mobile-ios
           path: ${{ runner.temp }}/mobile/*.ipa
@@ -152,7 +152,7 @@ jobs:
           go-version-file: go.mod
       - run: go test -count=1 ./...
       - name: the phone apps (when they built)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: mobile-*
