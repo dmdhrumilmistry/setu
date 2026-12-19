@@ -80,7 +80,8 @@ kotlin {
 }
 
 /**
- * Copies the terminal (xterm.js) from web/vendor into the app's assets, after
+ * Copies the terminal (xterm.js and the Nerd Font symbols it falls back to
+ * for shell prompts' icons) from web/vendor into the app's assets, after
  * checking each file against web/vendor/SHA256SUMS: the app ships exactly
  * the reviewed, pinned files the web client does, or does not build.
  */
@@ -101,7 +102,7 @@ abstract class VendorTerminalAssets : DefaultTask() {
         val out = outputDir.get().asFile.resolve("terminal/vendor")
         out.deleteRecursively()
         out.mkdirs()
-        for (name in listOf("xterm.mjs", "xterm.css", "addon-fit.mjs")) {
+        for (name in listOf("xterm.mjs", "xterm.css", "addon-fit.mjs", "SymbolsNerdFontMono-Regular.ttf")) {
             val bytes = dir.resolve(name).readBytes()
             val got = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
             check(got == sums[name]) { "web/vendor/$name does not match web/vendor/SHA256SUMS" }

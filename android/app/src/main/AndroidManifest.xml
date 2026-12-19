@@ -62,5 +62,21 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's open remote terminal sessions connected while the app is in the background." />
         </service>
+
+        <!-- No EmojiCompat (Compose pulls it in): it binds Google Play
+             services' font provider, and Android kills an app with the
+             provider's process, so every time Play services restarted itself
+             (it does, to refresh its configuration or to update) it took
+             the open terminals down with it. Android 11+ draws current
+             emoji without it. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 </manifest>

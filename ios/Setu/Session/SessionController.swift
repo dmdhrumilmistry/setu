@@ -101,8 +101,17 @@ final class SessionController {
         try start(link: link, resumeToken: resumeToken)
     }
 
-    static func font(_ size: Double) -> UIFont {
-        UIFont.monospacedSystemFont(ofSize: CGFloat(size), weight: .regular)
+    /// PostScript name of the bundled Nerd Font symbols (UIAppFonts).
+    nonisolated static let symbolsFont = "SymbolsNFM"
+
+    /// The system monospace font, falling back to the bundled Nerd Font
+    /// symbols for what shell prompts (starship, powerlevel10k) draw from the
+    /// private use area, which no system font has: without it they are boxes.
+    nonisolated static func font(_ size: Double) -> UIFont {
+        let base = UIFont.monospacedSystemFont(ofSize: CGFloat(size), weight: .regular)
+        let symbols = UIFontDescriptor(fontAttributes: [.name: symbolsFont])
+        let descriptor = base.fontDescriptor.addingAttributes([.cascadeList: [symbols]])
+        return UIFont(descriptor: descriptor, size: CGFloat(size))
     }
 
     private func start(link: String, resumeToken: Data?) throws {

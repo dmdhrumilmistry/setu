@@ -71,5 +71,11 @@ if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then
   echo "::error::the app crashed"
   exit 1
 fi
+# Killed along with a process it depends on (Play services' font provider
+# did this): the open terminals went with it.
+if grep -E "Killing [0-9]+:$pkg/.*depends on provider" "$out/logcat.txt"; then
+  echo "::error::the app was killed with a provider process it depends on"
+  exit 1
+fi
 grep -q "tick" "$out/ui.xml" || echo "::warning::the terminal text is not in the accessibility tree; check the screenshots"
 echo "emulator test: ok"

@@ -17,6 +17,10 @@ The secret in the link sits after `#`, which browsers never send to the web
 server. The page removes it from the address bar and history as soon as it
 loads, and it loads no third-party code.
 
+Prompts that use Nerd Font icons (starship, powerlevel10k, oh-my-posh) draw
+properly without any font installed: the page carries the Nerd Font symbols
+and fetches them only when one is on screen.
+
 ### On a phone
 
 Below the terminal there is a key bar:

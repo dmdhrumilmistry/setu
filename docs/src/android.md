@@ -58,6 +58,9 @@ devices lets this phone in without one.
 - **Connection details** shows the **verification code**: compare it with
   the code `setu share` prints for your connection. If they differ, someone
   is in the middle, so disconnect.
+- Prompts that use Nerd Font icons (starship, powerlevel10k, oh-my-posh)
+  draw properly: the app carries the Nerd Font symbols, so you need no font
+  on the phone.
 - View-only links show the terminal without a keyboard.
 
 Up to eight terminals can be open at once.

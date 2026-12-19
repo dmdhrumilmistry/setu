@@ -36,7 +36,7 @@ Where to look first, by task:
 ## Commands
 
 ```sh
-go build ./...                                   # Go 1.27.4+
+go build ./...                                   # Go 1.27.5+
 go test -race -count=1 ./...                     # unit + e2e (real PTY, WebRTC, in-memory relay)
 go test -race -count=1 -run TestRequireDevice ./internal/e2e/    # one test
 gofmt -l . ; go vet ./...                        # CI fails on either

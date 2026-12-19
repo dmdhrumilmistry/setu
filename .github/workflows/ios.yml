@@ -10,6 +10,7 @@ on:
       - mobile/**
       - web/js/**
       - web/style.css
+      - web/vendor/SymbolsNerdFontMono-Regular.ttf
       - internal/client/**
       - internal/link/**
       - internal/nostr/**
@@ -25,6 +26,7 @@ on:
       - mobile/**
       - web/js/**
       - web/style.css
+      - web/vendor/SymbolsNerdFontMono-Regular.ttf
       - internal/client/**
       - internal/link/**
       - internal/nostr/**

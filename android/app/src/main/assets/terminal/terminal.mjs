@@ -14,7 +14,8 @@ const send = (m) => bridge && bridge.postMessage(JSON.stringify(m));
 const term = new Terminal({
   cursorBlink: true,
   fontSize: 13,
-  fontFamily: 'ui-monospace, "Roboto Mono", "Droid Sans Mono", monospace',
+  // The symbols font draws what prompts use from the private use area.
+  fontFamily: 'ui-monospace, "Roboto Mono", "Droid Sans Mono", "Symbols Nerd Font Mono", monospace',
   scrollback: 5000,
   theme: { background: '#0b0e14', foreground: '#d8dee9', cursor: '#7dd3fc' },
 });
@@ -22,6 +23,15 @@ const fit = new FitAddon();
 term.loadAddon(fit);
 const el = document.getElementById('term');
 term.open(el);
+// The symbols font loads only when a prompt first draws one of its glyphs,
+// after xterm.js has measured (and cached) that glyph's width without it, so
+// icons would push the rest of the line out of its cells. Once it is in,
+// a changed font family string makes xterm.js measure again.
+document.fonts.addEventListener('loadingdone', (e) => {
+  if (!e.fontfaces.some((f) => f.family.includes('Symbols Nerd Font'))) return;
+  const family = term.options.fontFamily;
+  term.options.fontFamily = family.endsWith(' ') ? family.trimEnd() : `${family} `;
+});
 
 let viewOnly = false;
 const refit = () => { try { fit.fit(); } catch { /* not laid out yet */ } };

@@ -47,6 +47,10 @@ targets:
         buildPhase: resources
       - path: ../web/style.css
         buildPhase: resources
+      # The terminal's fallback for Nerd Font symbols in shell prompts
+      # (registered through UIAppFonts in Info.plist).
+      - path: ../web/vendor/SymbolsNerdFontMono-Regular.ttf
+        buildPhase: resources
     dependencies:
       - package: SwiftTerm
       # gomobile builds a static framework: link it, do not embed it.

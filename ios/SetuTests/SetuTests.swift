@@ -1,5 +1,7 @@
+import CoreText
 import CryptoKit
 import Setukit
+import UIKit
 import XCTest
 @testable import Setu
 
@@ -117,6 +119,20 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(Settings.fontSizes.contains(s.fontSize))
         s.allowHostClipboard = true
         XCTAssertTrue(Settings(defaults: defaults).allowHostClipboard)
+    }
+}
+
+final class TerminalFontTests: XCTestCase {
+    /// Shell prompts' Nerd Font symbols come from the bundled font, not boxes.
+    func testPromptSymbolsFallBackToTheBundledFont() {
+        XCTAssertNotNil(UIFont(name: SessionController.symbolsFont, size: 13), "the symbols font is registered")
+        let font = SessionController.font(13) as CTFont
+        for symbol in ["\u{e0b0}", "\u{f07b}", "\u{e0a0}"] {
+            let used = CTFontCreateForString(font, symbol as CFString, CFRange(location: 0, length: 1))
+            XCTAssertEqual(CTFontCopyPostScriptName(used) as String, SessionController.symbolsFont, symbol)
+        }
+        let text = CTFontCreateForString(font, "a" as CFString, CFRange(location: 0, length: 1))
+        XCTAssertNotEqual(CTFontCopyPostScriptName(text) as String, SessionController.symbolsFont, "text keeps the system font")
     }
 }
 

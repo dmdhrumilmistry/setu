@@ -1,8 +1,8 @@
 // The Android app's terminal page (android/app/src/main/assets/terminal) in
 // headless Chromium, with a stand-in for the app's setuBridge: the terminal
-// fills the screen, output is drawn and acknowledged, typing sends input, a
-// view-only session sends nothing, and the page asks for nothing but its
-// own files. (The key row and input bar are native, in TerminalActivity.) Run: node android/test/terminal-page.mjs
+// fills the screen, output is drawn and acknowledged, Nerd Font symbols in
+// prompts are drawn from the bundled font, typing sends input, a view-only
+// session sends nothing, and the page asks for nothing but its own files. (The key row and input bar are native, in TerminalActivity.) Run: node android/test/terminal-page.mjs
 // (needs playwright; set PLAYWRIGHT_MODULE to its path if it is elsewhere)
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -25,7 +25,8 @@ const server = createServer(async (req, res) => {
   const file = path.startsWith('/vendor/') ? join(vendor, path.slice(8)) : join(page, path === '/' ? 'index.html' : path.slice(1));
   try {
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
+    // Unknown types as text/plain, as WebViewAssetLoader serves what it cannot guess (fonts).
+    res.writeHead(200, { 'content-type': types[extname(file)] || 'text/plain' });
     res.end(body);
   } catch {
     res.writeHead(404);
@@ -89,6 +90,45 @@ try {
   await p.waitForFunction(() => window.sent.some((m) => m.t === 'in'));
   assert.equal((await sent()).filter((m) => m.t === 'in').map((m) => m.d).join(''), '\x1b[200~echo hi\x1b[201~', 'bracketed paste');
 
+  // A starship/powerline prompt: private use area symbols no system font has
+  // must come from the bundled Nerd Font, not draw as boxes.
+  await p.evaluate(() => window.deliver({ t: 'reset' }));
+  const prompt = '\ue0b6\uf07b ~/repos\ue0b0 \ue0a0 main \uf00c\r\nx  ~/repos\r\n';
+  await p.evaluate((d) => window.deliver({ t: 'out', d }), Buffer.from(prompt).toString('base64'));
+  await p.waitForFunction(() => [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Symbols Nerd Font Mono' && f.status === 'loaded'));
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root: doc } = await cdp.send('DOM.getDocument');
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: doc.nodeId, selector: '.xterm-rows > div' });
+  const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+  const nerd = fonts.find((f) => f.familyName === 'Symbols Nerd Font Mono');
+  assert.ok(nerd && nerd.glyphCount >= 5, `prompt symbols drawn with the Nerd Font (got ${JSON.stringify(fonts)})`);
+  // Each symbol keeps to one cell: text after two of them lines up with the
+  // same text after two plain characters on the next row.
+  const xOf = (row, needle) => p.evaluate(([row, needle]) => {
+    const el = document.querySelectorAll('.xterm-rows > div')[row];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) {
+      const i = n.data.indexOf(needle);
+      if (i < 0) continue;
+      const r = document.createRange();
+      r.setStart(n, i);
+      r.setEnd(n, i + 1);
+      return r.getBoundingClientRect().left;
+    }
+    return NaN;
+  }, [row, needle]);
+  await p.waitForFunction(() => document.querySelectorAll('.xterm-rows > div')[1].textContent.includes('~/repos'));
+  let icon = 0;
+  let plain = 0;
+  for (let i = 0; i < 20; i++) {
+    [icon, plain] = [await xOf(0, '~'), await xOf(1, '~')];
+    if (Math.abs(icon - plain) < 0.5) break;
+    await p.waitForTimeout(100);
+  }
+  assert.ok(Math.abs(icon - plain) < 0.5, `symbols keep to their cells (text at ${icon}px after symbols, ${plain}px after plain text)`);
+
   // View only: no input at all, and no key bar.
   await p.evaluate(() => window.deliver({ t: 'viewOnly', v: true }));
   await p.locator('.xterm-helper-textarea').focus();
@@ -101,7 +141,7 @@ try {
   await p.waitForFunction(() => window.sent.some((m) => m.t === 'bell'));
 
   assert.deepEqual(errors, [], 'no page errors');
-  const unexpected = requests.filter((u) => !['/', '/terminal.css', '/terminal.mjs', '/vendor/xterm.css', '/vendor/xterm.mjs', '/vendor/addon-fit.mjs'].includes(u));
+  const unexpected = requests.filter((u) => !['/', '/terminal.css', '/terminal.mjs', '/vendor/xterm.css', '/vendor/xterm.mjs', '/vendor/addon-fit.mjs', '/vendor/SymbolsNerdFontMono-Regular.ttf'].includes(u));
   assert.deepEqual(unexpected, [], 'loads only its own files');
   console.log('terminal page: ok');
 } finally {

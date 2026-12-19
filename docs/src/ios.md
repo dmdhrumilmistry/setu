@@ -53,6 +53,9 @@ this phone in without one.
   in the middle, so disconnect.
 - **⋯ > Text size** changes the font. The screen stays on while a terminal is
   open (Settings > Keep the screen on).
+- Prompts that use Nerd Font icons (starship, powerlevel10k, oh-my-posh)
+  draw properly: the app carries the Nerd Font symbols, so you need no font
+  on the phone.
 - View-only links show the terminal without a keyboard.
 
 Up to eight terminals can be open at once. Each keeps its screen while you
