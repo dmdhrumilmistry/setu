@@ -132,7 +132,7 @@ event and by name, address or share.</p>
 <tr>
 <td>Disconnect everyone</td>
 <td>Live sessions</td>
-<td>Every client of that share is cut off and cannot resume; the command keeps running.</td>
+<td>Every client of that share is cut off and cannot resume, including one whose connection had just dropped; the command keeps running.</td>
 </tr>
 <tr>
 <td>Pause new joins</td>
@@ -249,7 +249,11 @@ the computer could read.</li>
 <li><strong>Sessions end.</strong> The session cookie is <code>HttpOnly</code> and <code>SameSite=Strict</code>, and
 it stops working after 30 minutes without the page open, after 12 hours, when
 you sign out, or when the dashboard stops.</li>
-<li><strong>Requests are checked.</strong> Every change must carry the session's CSRF token,
+<li><strong>The cookie is not enough.</strong> Browsers send a cookie for <code>127.0.0.1</code> to
+every port, so another local program could see it. Every request must also
+carry a second secret, which the page keeps for its own tab, so the
+dashboard works in the tab you opened from the link and nowhere else.</li>
+<li><strong>Requests are checked.</strong> Every change must
 be JSON and come from the dashboard's own origin. Requests that name any
 other host are refused, which defeats DNS rebinding. The page has a strict
 Content Security Policy, cannot be framed, sends no referrer and is never

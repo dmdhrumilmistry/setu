@@ -68,4 +68,17 @@ func TestRegistryLayout(t *testing.T) {
 	if _, err := loadKey(registry.CURRENT_USER, path, "test"); err == nil {
 		t.Error("unknown registry value accepted")
 	}
+	must(k.DeleteValue("DisableShre"))
+
+	// A setting of the wrong type is an error, never silently unset.
+	must(k.DeleteValue("AllowedRelays"))
+	must(k.SetStringValue("AllowedRelays", "wss://a.example"))
+	if _, err := loadKey(registry.CURRENT_USER, path, "test"); err == nil {
+		t.Error("a list written as REG_SZ was ignored")
+	}
+	must(k.DeleteValue("AllowedRelays"))
+	must(k.SetStringValue("RequirePassword", "yes please"))
+	if _, err := loadKey(registry.CURRENT_USER, path, "test"); err == nil {
+		t.Error("a boolean that is neither yes nor no was read as no")
+	}
 }

@@ -6,6 +6,7 @@
 // State lives in one directory, readable only by the user:
 //
 //	config.json     profiles, their keys and password verifiers, audit settings
+//	host.key        proves to clients that they reached this computer
 //	devices.json    devices each profile admits, and pending pairing codes
 //	supervisor.pid  lock held by the running supervisor
 //	service.log     supervisor log (macOS and Windows; systemd uses the journal)
@@ -34,6 +35,7 @@ import (
 	"github.com/dmdhrumilmistry/setu/internal/link"
 	"github.com/dmdhrumilmistry/setu/internal/nostr"
 	"github.com/dmdhrumilmistry/setu/internal/policy"
+	"github.com/dmdhrumilmistry/setu/internal/private"
 	"github.com/dmdhrumilmistry/setu/internal/proto"
 	"github.com/dmdhrumilmistry/setu/internal/rtc"
 	"github.com/dmdhrumilmistry/setu/internal/secure"
@@ -49,6 +51,8 @@ type Config struct {
 	// means on. A managed policy can override it.
 	AutoUpdate *bool               `json:"auto_update,omitempty"`
 	Profiles   map[string]*Profile `json:"profiles"`
+
+	loaded string // contentID of the file this was read from; see Save
 }
 
 // Profile is one persistent share. Its keys are secrets: whoever holds the
@@ -193,12 +197,16 @@ func EnsureDir(dir string) error {
 	return os.Chmod(dir, 0o700)
 }
 
+// ErrChanged is returned by Save when the file was changed since it was
+// loaded: saving would undo that change, which may have revoked a key.
+var ErrChanged = errors.New("the service configuration was changed by another command meanwhile: run this one again")
+
 // Load reads the configuration. A missing file is an empty configuration.
 // A file other users can read is refused, as ssh does with private keys.
 func Load(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return &Config{Version: configVersion, Profiles: map[string]*Profile{}}, nil
+		return &Config{Version: configVersion, Profiles: map[string]*Profile{}, loaded: contentID(nil)}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -218,17 +226,46 @@ func Load(path string) (*Config, error) {
 	if c.Profiles == nil {
 		c.Profiles = map[string]*Profile{}
 	}
+	c.loaded = contentID(b)
 	return &c, nil
 }
 
-// Save writes the configuration atomically with owner-only permissions.
+// Save writes the configuration atomically with owner-only permissions. It
+// fails with ErrChanged if the file is no longer the one c was loaded from.
 func Save(path string, c *Config) error {
 	c.Version = configVersion
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writePrivate(path, b)
+	if err := EnsureDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	release, err := lockFile(path + ".lock")
+	if err != nil {
+		return err
+	}
+	defer release()
+	if c.loaded != "" {
+		cur, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if contentID(cur) != c.loaded {
+			return ErrChanged
+		}
+	}
+	if err := writePrivate(path, b); err != nil {
+		return err
+	}
+	c.loaded = contentID(append(b, '\n')) // as writePrivate writes it
+	return nil
+}
+
+// contentID identifies a file's content (nil: no file).
+func contentID(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }
 
 // writePrivate replaces path atomically with an owner-only file.
@@ -254,6 +291,9 @@ func writePrivate(path string, b []byte) error {
 		return err
 	}
 	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := private.Restrict(tmp.Name()); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
@@ -554,10 +594,11 @@ type Link struct {
 	URL    string
 }
 
-// Links returns the shared links and then every personal link.
-func (p *Profile) Links() []Link {
+// Links returns the shared links and then every personal link. hostKey is
+// the public half of the service's host key.
+func (p *Profile) Links(hostKey string) []Link {
 	inv := func(key string) string {
-		return link.Build(p.WebURL, link.Invite{Secret: key, Relays: p.Relays})
+		return link.Build(p.WebURL, link.Invite{Secret: key, Relays: p.Relays, Host: hostKey})
 	}
 	var out []Link
 	if p.ControlKey != "" {

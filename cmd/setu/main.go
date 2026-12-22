@@ -70,6 +70,7 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
+	isolateSecrets(os.Args)
 	// Windows consoles need VT processing switched on for colours and TUIs.
 	restoreOut := tty.EnableVT(os.Stdout)
 	restoreErr := tty.EnableVT(os.Stderr)
@@ -429,6 +430,14 @@ func serve(sub string, args []string) (int, error) {
 		}
 	}
 
+	if !*manual {
+		k, err := nostr.NewHostKey()
+		if err != nil {
+			return 1, err
+		}
+		cfg.HostKey = k
+	}
+
 	controlTitle := "\x1b[1;31mCONTROL link\x1b[0m — anyone holding it can type into this terminal. Keep it secret:"
 	viewTitle := "\x1b[1;33mVIEW-ONLY link\x1b[0m — can watch, cannot type:"
 	if desktopMode {
@@ -452,11 +461,11 @@ func serve(sub string, args []string) (int, error) {
 			return
 		}
 		show := func(title string, sec *secure.Secret) {
-			frag := link.Build("", link.Invite{Secret: sec.String(), Relays: customRelays})
+			frag := link.Build("", link.Invite{Secret: sec.String(), Relays: customRelays, Host: cfg.HostKey.Public()})
 			fmt.Fprintf(w, "\n%s\n", title)
 			full := ""
 			if *webURL != "" {
-				full = link.Build(*webURL, link.Invite{Secret: sec.String(), Relays: customRelays})
+				full = link.Build(*webURL, link.Invite{Secret: sec.String(), Relays: customRelays, Host: cfg.HostKey.Public()})
 				fmt.Fprintf(w, "  browser:  %s\n", full)
 				links = append(links, full)
 			} else {
@@ -589,13 +598,20 @@ func runJoin(args []string) (int, error) {
 	noRemember := fs.Bool("no-remember", false, "use a one-time device key kept only in memory, so hosts cannot approve this device automatically next time")
 	verbose := fs.Bool("verbose", false, "verbose logging")
 	fs.Usage = func() {
-		fmt.Fprint(os.Stderr, "Usage: setu join [flags] <link | k=… | offer code>\n\n")
+		fmt.Fprint(os.Stderr, "Usage: setu join [flags] [<link | k=… | offer code>]\n\nWithout a link, setu asks for it (or reads one line from stdin). Prefer that on a\ncomputer you share: other users can see the arguments of running programs.\n\n")
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(args)
-	if fs.NArg() != 1 {
+	if fs.NArg() > 1 {
 		fs.Usage()
 		return 2, nil
+	}
+	invite := fs.Arg(0)
+	if invite == "" || invite == "-" {
+		var err error
+		if invite, err = readInvite(); err != nil {
+			return 1, err
+		}
 	}
 	opt := client.Options{
 		Relays:  relays,
@@ -641,7 +657,7 @@ func runJoin(args []string) (int, error) {
 	fmt.Fprintf(os.Stderr, "This device: %s (give it to the host to approve this device automatically)\n", key.Fingerprint())
 	ctx, cancel := signalContext()
 	defer cancel()
-	code, err := client.Join(ctx, fs.Arg(0), opt)
+	code, err := client.Join(ctx, invite, opt)
 	if errors.Is(err, client.ErrDetached) {
 		fmt.Fprintln(os.Stderr, "\r\n[setu] detached")
 		return 0, nil
@@ -650,6 +666,41 @@ func runJoin(args []string) (int, error) {
 		fmt.Fprintf(os.Stderr, "\r\n[setu] remote command exited (code %d)\n", code)
 	}
 	return code, err
+}
+
+// readInvite asks for the invite link, which is a secret: it is not echoed,
+// and typed or piped in it never shows in the process list.
+func readInvite() (string, error) {
+	var line []byte
+	if tty.IsTerminal(os.Stdin) {
+		fmt.Fprint(os.Stderr, "Invite link (not shown): ")
+		v, err := tty.ReadPassword(os.Stdin)
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", err
+		}
+		line = []byte(v)
+	} else {
+		// One byte at a time: what follows the line is input for the session.
+		b := make([]byte, 1)
+		for len(line) < 64<<10 {
+			n, err := os.Stdin.Read(b)
+			if n > 0 {
+				if b[0] == '\n' {
+					break
+				}
+				line = append(line, b[0])
+			}
+			if err != nil {
+				break
+			}
+		}
+	}
+	s := strings.TrimSpace(string(line))
+	if s == "" {
+		return "", errors.New("no invite link given")
+	}
+	return s, nil
 }
 
 // writePrivate writes a file readable only by the owner, even if it already

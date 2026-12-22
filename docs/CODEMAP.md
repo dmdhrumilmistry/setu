@@ -9,7 +9,7 @@ Start here to find where something lives, then open only the files you need (gre
 | Package | Purpose | Imports (internal) |
 | --- | --- | --- |
 | [`cmd/setu`](#cmd-setu) | Command setu shares a local terminal peer-to-peer over WebRTC. | internal/access, internal/audit, internal/client, internal/control, internal/daemon, internal/dashboard, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/proto, internal/rtc, internal/secure, internal/service, internal/tty, internal/update |
-| [`internal/access`](#internal-access) | Package access holds the block and allow lists of a share: rules that keep a device, a person or a network out (block) or let only matching clients in (allow). | internal/secure |
+| [`internal/access`](#internal-access) | Package access holds the block and allow lists of a share: rules that keep a device, a person or a network out (block) or let only matching clients in (allow). | internal/private, internal/secure |
 | [`internal/audit`](#internal-audit) | Package audit records who did what in a shared terminal and ships it, as OpenTelemetry log records over OTLP/HTTP, to a collector you run. | internal/proto, internal/secure |
 | [`internal/audit/audittest`](#internal-audit-audittest) | Package audittest is an in-process OTLP/HTTP logs collector for tests. |  |
 | [`internal/client`](#internal-client) | Package client joins a shared terminal from another terminal. | internal/link, internal/nostr, internal/proto, internal/rtc, internal/secure, internal/tty |
@@ -18,22 +18,23 @@ Start here to find where something lives, then open only the files you need (gre
 | [`internal/dashboard`](#internal-dashboard) | Package dashboard is `setu dashboard`: a local web page for watching and managing this computer's service profiles and background shares, with analytics from the connection history. | internal/access, internal/control, internal/daemon, internal/history, internal/host, internal/policy, internal/proto, internal/secure, internal/service |
 | [`internal/desktop`](#internal-desktop) | Package desktop shares a computer's screen, mouse, keyboard and clipboard. |  |
 | [`internal/desktop/desktoptest`](#internal-desktop-desktoptest) | Package desktoptest provides an in-memory desktop.Screen for tests. | internal/desktop |
-| [`internal/history`](#internal-history) | Package history keeps a small local record of who connected to this computer's shares and when, for `setu dashboard`. |  |
+| [`internal/history`](#internal-history) | Package history keeps a small local record of who connected to this computer's shares and when, for `setu dashboard`. | internal/private |
 | [`internal/host`](#internal-host) | Package host shares a local PTY with remote peers over WebRTC. | internal/access, internal/audit, internal/desktop, internal/history, internal/link, internal/nostr, internal/proto, internal/rtc, internal/secure, internal/tty |
 | [`internal/link`](#internal-link) | Package link builds and parses invite links and copy/paste codes. |  |
 | [`internal/nostr`](#internal-nostr) | Package nostr is a deliberately small Nostr (NIP-01) client used only as a decentralised, serverless rendezvous for WebRTC signaling. |  |
 | [`internal/nostr/relaytest`](#internal-nostr-relaytest) | Package relaytest is a minimal in-memory nostr relay for tests. | internal/nostr |
 | [`internal/nostr/relaytest/testrelay`](#internal-nostr-relaytest-testrelay) | Command testrelay runs the in-memory test relay over TLS for browser tests. | internal/nostr/relaytest |
 | [`internal/notify`](#internal-notify) | Package notify shows desktop notifications on the host, so whoever sits at the machine notices when someone connects to it, even when no terminal is watching (the service, background shares). | internal/proc |
-| [`internal/policy`](#internal-policy) | Package policy reads the managed policy an organisation deploys to a device through its MDM (Intune, Jamf, Kandji, VaanarSena, Group Policy, configuration management, ...) and checks setu's settings against it. | internal/audit |
+| [`internal/policy`](#internal-policy) | Package policy reads the managed policy an organisation deploys to a device through its MDM (Intune, Jamf, Kandji, VaanarSena, Group Policy, configuration management, ...) and checks setu's settings against it. | internal/audit, internal/private |
+| [`internal/private`](#internal-private) | Package private checks and sets who may access setu's state files. |  |
 | [`internal/proc`](#internal-proc) | Package proc holds small helpers for starting background helper processes. |  |
 | [`internal/proto`](#internal-proto) | Package proto defines the wire messages exchanged during signaling and on the WebRTC data channel. |  |
 | [`internal/rtc`](#internal-rtc) | Package rtc wraps the pion/webrtc bits shared by host and client. | internal/proto |
 | [`internal/secure`](#internal-secure) | Package secure holds the cryptographic primitives shared by the host, the terminal client and (mirrored in JavaScript) the static web client. |  |
-| [`internal/service`](#internal-service) | Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit... | internal/access, internal/audit, internal/control, internal/daemon, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/proc, internal/proto, internal/rtc, internal/secure, internal/update |
+| [`internal/service`](#internal-service) | Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit... | internal/access, internal/audit, internal/control, internal/daemon, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/private, internal/proc, internal/proto, internal/rtc, internal/secure, internal/update |
 | [`internal/tty`](#internal-tty) | Package tty contains small terminal helpers shared by host and client. |  |
 | [`internal/update`](#internal-update) | Package update installs setu releases in place. | internal/proc |
-| [`mobile/setukit`](#mobile-setukit) | Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile. | internal/client, internal/link, internal/proto, internal/secure |
+| [`mobile/setukit`](#mobile-setukit) | Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile. | internal/client, internal/link, internal/nostr, internal/proto, internal/secure |
 | [`tools/codemap`](#tools-codemap) | Command codemap writes docs/CODEMAP.md: a map of the code for people and coding agents, so a new session can find its way without reading the tree. |  |
 | [`tools/nextversion`](#tools-nextversion) | Command nextversion decides whether a commit should be released, and as which version. |  |
 | [`tools/releasesign`](#tools-releasesign) | Command releasesign makes and uses the ed25519 key that signs setu releases (SHA256SUMS.sig), which `setu upgrade` and the service verify. | internal/update |
@@ -49,17 +50,21 @@ Command setu shares a local terminal peer-to-peer over WebRTC.
 - **dashboard.go** — runDashboard serves the local dashboard until interrupted.<br>runDashboard, openBrowser
 - **device.go** — runDevice shows or resets this installation's device key, which hosts use to approve this device automatically (setu share --trust-device).<br>runDevice
 - **doctor.go** — runDoctor checks this computer's setu setup (policy, version, service, profiles, devices, keys) and says how to fix each problem.<br>runDoctor
-- **main.go** — Command setu shares a local terminal peer-to-peer over WebRTC.<br>main, type listFlag, listFlag.String, listFlag.Set, signalContext, runShare, runDesktop, serve, uploadDirFor, runJoin, writePrivate, notifier
+- **main.go** — Command setu shares a local terminal peer-to-peer over WebRTC.<br>main, type listFlag, listFlag.String, listFlag.Set, signalContext, runShare, runDesktop, serve, uploadDirFor, runJoin, readInvite, writePrivate, notifier
 - **policycmd.go** — resolveCommand returns command with its program resolved to an absolute path when possible, so path-based policy entries can match.<br>resolveCommand, runPolicy
 - **reexec_unix.go** — reexec replaces this process with exe (same pid, so service managers do not notice a restart).<br>reexec
 - **reexec_windows.go** — reexec starts exe detached and lets this process exit: Windows cannot replace a running process image.<br>reexec
-- **service.go** — serviceState loads the configuration for a read-modify-write.<br>runService, type serviceState, loadService, serviceState.save, promptNewPassword, profilePassword, serviceAdd, checkPairFor, authMode, newPairing, printPairing, startService, checkAudio, printDesktopServiceNotes, printProfile, oneName, serviceList, serviceLink, serviceKey, serviceRotate, serviceEnable, serviceRemove, serviceAudit, orDefault, serviceInstall, installAutostart, serviceStatus, serviceRun
+- **secretenv.go** — secretEnv are the environment variables that hold secrets of the host.
+- **secretenv_unix.go** — secretsFDEnv names the file descriptor the re-executed process reads its secrets from.<br>isolateSecrets, splitEnv, reexecWithout, receiveSecrets
+- **secretenv_windows.go** — isolateSecrets does nothing on Windows, which cannot replace a running process.<br>isolateSecrets
+- **service.go** — serviceState loads the configuration for a read-modify-write.<br>runService, type serviceState, loadService, serviceState.save, promptNewPassword, profilePassword, serviceAdd, checkPairFor, authMode, newPairing, printPairing, startService, checkAudio, printDesktopServiceNotes, hostPublic, printProfile, oneName, serviceList, serviceLink, serviceKey, serviceRotate, serviceEnable, serviceRemove, serviceAudit, orDefault, serviceInstall, installAutostart, serviceStatus, serviceRun
 - **serviceaccess.go** — serviceAccess manages the service's block and allow lists.<br>serviceAccess, enforced
 - **servicedevice.go** — forgetDevices removes a profile's devices that became known the way how.<br>servicePair, forgetDevices, serviceDevice, serviceAuth, serviceSet
 - **upgrade.go**<br>runUpgrade, upgradeAuto
 
 Tests:
 - autoupdate_test.go: TestShouldAutoUpdate
+- secretenv_unix_test.go: TestMain, TestIsolateSecrets, TestReceiveSecretsRefusesBadDescriptor
 
 ## internal/access
 
@@ -68,8 +73,7 @@ Package access holds the block and allow lists of a share: rules that keep a dev
 Imported by: cmd/setu, internal/dashboard, internal/host, internal/service.
 
 - **access.go** — Package access holds the block and allow lists of a share: rules that keep a device, a person or a network out (block) or let only matching clients in (allow).<br>KindDevice, KindPerson, KindNetwork, Block, Allow, type Rule, type Subject, New, Rule.Normalize, parseNetwork, Rule.Active, Rule.Matches, Rule.Describe, Decide
-- **perm_unix.go** — checkPrivate refuses a rules file that group or others can access: anyone who could edit it could let themselves in or lock the owner out.<br>checkPrivate
-- **perm_windows.go** — checkPrivate is a no-op on Windows: the service and session directories are under the user's profile, whose ACL keeps other users out.<br>checkPrivate
+- **perm.go** — checkPrivate refuses a rules file that other users can access: anyone who could edit it could let themselves in or lock the owner out.<br>checkPrivate
 - **store.go** — FileName is the rules file: in the service directory for profiles, in a background share's own session directory for that share.<br>FileName, AllScope, type File, Path, Load, File.For, File.Add, File.Remove, File.Prune, Update, type Checker, NewChecker, Checker.Check, Checker.load, lock, writePrivate
 
 Tests:
@@ -90,7 +94,7 @@ Imported by: cmd/setu, internal/host, internal/policy, internal/service.
 - **redact.go** — builtinRedactions catch the secrets people most often type or paste into a shell.<br>newRedactor, redactor.apply
 
 Tests:
-- audit_test.go: TestEndToEndExport, TestActorName, TestRequiredFailsClosed, TestInputOff, TestNilIsNoop, TestValidate, TestFromEnv
+- audit_test.go: TestEndToEndExport, TestActorName, TestRequiredFailsClosed, TestInputOff, TestNilIsNoop, TestValidate, TestFromEnv, TestExportDoesNotFollowRedirects
 - lineedit_test.go: TestLineEditor, TestLineEditorTruncates, TestLineEditorFlushUnsubmitted, TestLineEditorTimes
 - redact_test.go: TestRedact, TestRedactBadPattern
 
@@ -118,7 +122,7 @@ Package control is the local channel between the processes that host shares (the
 
 Imported by: cmd/setu, internal/dashboard, internal/service.
 
-- **control.go** — Package control is the local channel between the processes that host shares (the service supervisor, background shares) and `setu dashboard`.<br>OpStatus, OpDisconnect, OpDisconnectAll, OpPause, OpTerminate, OpEnforce, SocketName, type Request, type Response, type Handler, Listen, SocketPath, listen, Serve, handle, serve, ErrNotRunning, Call
+- **control.go** — Package control is the local channel between the processes that host shares (the service supervisor, background shares) and `setu dashboard`.<br>OpStatus, OpDisconnect, OpDisconnectAll, OpDisconnectPerson, OpPause, OpTerminate, OpEnforce, SocketName, type Request, type Response, type Handler, Listen, SocketPath, listen, Serve, handle, serve, ErrNotRunning, Call
 - **peer_darwin.go** — checkPeer refuses a connection from another user (LOCAL_PEERCRED).<br>checkPeer
 - **peer_linux.go** — checkPeer refuses a connection from another user (SO_PEERCRED).<br>checkPeer
 - **peer_other.go** — checkPeer relies on the directory alone where the OS does not report a socket peer's user: on Windows the state directory's ACL admits only the user, SYSTEM and administrators.<br>checkPeer
@@ -128,7 +132,7 @@ Imported by: cmd/setu, internal/dashboard, internal/service.
 - **short_windows.go** — shortDir is a directory for a socket whose own directory has too long a path.<br>shortDir
 
 Tests:
-- control_test.go: TestStatusAndDisconnect, TestMalformedRequest, TestNotRunningAndStale, TestLongDirectory
+- control_test.go: TestStatusAndDisconnect, TestMalformedRequest, TestNotRunningAndStale, TestLongDirectory, TestDisconnectPerson
 
 ## internal/daemon
 
@@ -147,7 +151,7 @@ Package dashboard is `setu dashboard`: a local web page for watching and managin
 Imported by: cmd/setu.
 
 - **analytics.go** — shared are the actor names that do not identify one person.<br>analyze
-- **api.go** — stateView is everything the live pages show, polled every few seconds.<br>Server.state, Server.analytics, profileName, Server.change, Server.record, Server.setEnabled, Server.rotate, Server.pair, Server.removeDevice, Server.disconnect, Server.stopShare, Server.shareAction, Server.accessAdd, Server.accessRemove, Server.enforce, Server.disconnectPerson, localBackend.policy, localBackend.snapshot, rulesOf, localBackend.scopeFile, localBackend.accessAdd, localBackend.accessRemove, localBackend.shareOp, localBackend.setEnabled, localBackend.rotate, localBackend.pair, localBackend.removeDevice, localBackend.disconnect, localBackend.stopShare
+- **api.go** — stateView is everything the live pages show, polled every few seconds.<br>Server.state, Server.analytics, profileName, Server.change, Server.record, Server.setEnabled, Server.rotate, Server.pair, Server.removeDevice, Server.disconnect, Server.stopShare, Server.shareAction, Server.accessAdd, Server.accessRemove, Server.enforce, Server.disconnectPerson, localBackend.policy, localBackend.snapshot, rulesOf, localBackend.scopeFile, localBackend.accessAdd, localBackend.accessRemove, localBackend.shareOp, localBackend.setEnabled, localBackend.rotate, localBackend.pair, localBackend.removeDevice, localBackend.disconnect, localBackend.disconnectPerson, localBackend.call, localBackend.stopShare
 - **server.go** — Package dashboard is `setu dashboard`: a local web page for watching and managing this computer's service profiles and background shares, with analytics from the connection history.<br>type Options, type Server, New, Server.Listen, Server.Serve, Server.Handler, Server.guard, Server.asset, Server.login, Server.sessionInfo, Server.logout, Server.authed, Server.sameOrigin, readJSON, writeJSON, writeErr, randomToken, hashID
 
 Tests:
@@ -196,8 +200,7 @@ Package history keeps a small local record of who connected to this computer's s
 Imported by: cmd/setu, internal/dashboard, internal/host, internal/service.
 
 - **history.go** — Package history keeps a small local record of who connected to this computer's shares and when, for `setu dashboard`.<br>SessionStart, SessionEnd, Connect, Reconnect, Disconnect, AuthFailure, Lockout, Rejected, Paired, InviteDisabled, Dashboard, type Event, FileName, type Store, Open, Store.Path, Store.Append, Store.Read, readFile, clean, Store.Writer
-- **perm_unix.go** — checkPrivate refuses a history file that group or others can access: it says who connected from where, so it gets the same care as service.log.<br>checkPrivate
-- **perm_windows.go** — checkPrivate is a no-op on Windows: the service directory is under %LOCALAPPDATA%, whose ACL grants access only to the user, SYSTEM and administrators.<br>checkPrivate
+- **perm.go** — checkPrivate refuses a history file that other users can access: it says who connected from where, so it gets the same care as service.log.<br>checkPrivate
 
 Tests:
 - history_test.go: TestAppendRead, TestCleanFields, TestRotate, TestRefusesSharedFile, TestWriter
@@ -211,16 +214,16 @@ Imported by: cmd/setu, internal/control, internal/dashboard, internal/service.
 - **desktop.go** — DesktopConfig configures a desktop share.<br>type DesktopConfig, desktopShare.inputProblem, Session.startDesktop, Session.hostOS, screenControl, Session.readyPeers, Session.broadcastScreen, Session.broadcastInfo, Session.broadcastClipboard, peer.sendClipboard, screenSink.SendFrame, audioSink.SendAudio, Session.audioStopped, peer.setAudio, peer.joinDesktop, peer.leaveDesktop, peer.onDesktopMessage, peer.receiveClipboard, peer.sendHostClipboard, peer.selectDisplay, peer.inputFailed
 - **devices.go** — Devices remembers devices that proved the session's secret (its password, or a pairing code), so they can join again without it.<br>type Devices, type Pairer, newMemoryDevices, memoryDevices.Known, memoryDevices.Remember, Session.secret, Session.deviceAuth, Session.knownDevice, Session.dropRevoked
 - **idle.go** — idleWarning is how long before an idle disconnect the client is warned.<br>peer.touch, Session.idleLoop, peer.checkIdle
-- **peer.go** — newPeer registers a peer after checking admission.<br>Session.newPeer, peer.isReady, peer.offer, peer.acceptAnswer, peer.onOpen, peer.onMessage, peer.binding, peer.login, peer.refuse, peer.resume, peer.activate, peer.sendControl, peer.sendOutput, peer.close, peer.addCloseHook, peer.auditClient
+- **peer.go** — newPeer registers a peer after checking admission.<br>Session.newPeer, peer.isReady, peer.offer, peer.acceptAnswer, peer.onOpen, peer.onMessage, peer.binding, peer.login, peer.markRemembered, peer.refuse, peer.resume, peer.activate, peer.sendControl, peer.sendOutput, peer.close, peer.addCloseHook, peer.auditClient
 - **pty.go** — ptyProcess is a command running attached to a pseudo terminal: a Unix PTY (creack/pty) or a Windows pseudo console (ConPTY).
 - **pty_unix.go** — PasswordMode reports whether the terminal is in canonical mode with echo off, which is how getpass-style password prompts read.<br>startPTY, unixPTY.Read, unixPTY.Write, unixPTY.Close, unixPTY.Kill, unixPTY.PasswordMode, unixPTY.Resize, unixPTY.Wait, DefaultShell
 - **pty_windows.go** — conPTY runs a command inside a Windows pseudo console (ConPTY, Windows 10 1809+ / Server 2019+), the same mechanism Windows Terminal uses.<br>coord, startPTY, conPTY.spawn, killOnCloseJob, environmentBlock, commandLine, conPTY.Read, conPTY.Write, conPTY.Resize, conPTY.Wait, conPTY.Kill, conPTY.closeConsole, conPTY.Close, DefaultShell
 - **record.go** — recorder writes the terminal's output as an asciicast v2 recording (https://docs.asciinema.org/manual/asciicast/v2/), playable with `asciinema play` or the asciinema web player.<br>newRecorder, recordingPath, recorder.write, recorder.check, recorder.emit, recorder.output, recorder.resize, recorder.close
-- **resume.go** — Resume tickets let a client whose connection dropped (a phone switching networks, a laptop waking from sleep) reconnect to the same session without typing the password or being approved again, and without being refuse...<br>ticket.live, Session.hasTicket, Session.claimTicket, Session.issueTicket, Session.releaseTicket, Session.revokeTicket, Session.liveTicketsLocked, Session.gcTickets, Session.gcTicketsLocked, Session.dropIdle, Session.idlePeers
-- **session.go** — Package host shares a local PTY with remote peers over WebRTC.<br>type Invite, type Key, type Config, type Session, New, Session.logf, Session.debugf, Session.Run, Session.Idle, Session.endAudit, Session.passwordPrompt, Session.attachLocal, Session.pumpOutput, Session.appendRing, Session.waitDrain, Session.writeInput, Session.resize, Session.recordingFile, Session.commandLine, Session.kind, Session.maintain, Session.admit, Session.authFailed, Session.stopAccepting, Session.approve, Session.notify, Session.what, orNone, Session.broadcastExit, Session.closeAll, stdinRouter.run, stdinRouter.setForward, stdinRouter.ask
+- **resume.go** — Resume tickets let a client whose connection dropped (a phone switching networks, a laptop waking from sleep) reconnect to the same session without typing the password or being approved again, and without being refuse...<br>ticket.live, Session.hasTicket, Session.claimTicket, Session.issueTicket, Session.releaseTicket, Session.revokeTicket, Session.revokeDropped, Session.liveTicketsLocked, Session.gcTickets, Session.gcTicketsLocked, Session.dropIdle, Session.idlePeers
+- **session.go** — Package host shares a local PTY with remote peers over WebRTC.<br>type Invite, type Key, type Config, type Session, New, Session.logf, Session.debugf, Session.Run, Session.waitExit, Session.Idle, Session.endAudit, Session.passwordPrompt, Session.attachLocal, Session.pumpOutput, Session.appendRing, Session.waitDrain, Session.writeInput, Session.resize, Session.recordingFile, Session.commandLine, Session.kind, Session.maintain, Session.admit, Session.stillOpen, Session.openLocked, Session.roomLocked, Session.authFailed, Session.stopAccepting, Session.approve, Session.notify, Session.what, orNone, Session.broadcastExit, Session.closeAll, stdinRouter.run, stdinRouter.input, question.add, stdinRouter.setForward, stdinRouter.setEcho, stdinRouter.ask
 - **signal_manual.go** — serveManual performs one copy/paste offer/answer exchange.<br>Session.serveManual
-- **signal_nostr.go** — serveNostr listens for encrypted join requests on public nostr relays.<br>Session.serveNostr, nostrSignaler.handle, nostrSignaler.onHello, nostrSignaler.onAnswer, nostrSignaler.reply
-- **status.go** — Status is a point-in-time view of a share for the local dashboard.<br>type Status, type ClientStatus, Session.Status, peer.status, ErrNoClient, Session.Disconnect, Session.event, Session.clientEvent, peer.subject, Session.allowed, Session.refuseBlocked, Session.Enforce, Session.DisconnectAll, Session.Pause, Session.Terminate
+- **signal_nostr.go** — serveNostr listens for encrypted join requests on public nostr relays.<br>Session.serveNostr, nostrSignaler.handle, nostrSignaler.onHello, nostrSignaler.answerHello, nostrSignaler.onAnswer, nostrSignaler.reply
+- **status.go** — Status is a point-in-time view of a share for the local dashboard.<br>type Status, type ClientStatus, Session.Status, peer.status, ErrNoClient, Session.Disconnect, Session.event, Session.clientEvent, peer.subject, Session.allowed, Session.refuseBlocked, Session.Enforce, Session.DisconnectAll, Session.DisconnectPerson, Session.Pause, Session.Terminate
 - **termios_bsd.go** — termiosPasswordMode reads the terminal mode through the PTY master, which shares the line discipline settings of the command's side.<br>termiosPasswordMode
 - **termios_linux.go** — termiosPasswordMode reads the terminal mode through the PTY master, which shares the line discipline settings of the command's side.<br>termiosPasswordMode
 - **termios_other.go** — termiosPasswordMode is not implemented on this platform; redaction patterns still apply.<br>termiosPasswordMode
@@ -230,6 +233,7 @@ Tests:
 - record_test.go: TestRecorder, TestRecorderStopsOnWriteError, TestRecordingPath
 - resume_test.go: TestResumeGraceBackground, TestClaimTicket, TestDropIdleSkipsBackground
 - ring_test.go: TestAppendRing, BenchmarkAppendRing
+- router_test.go: TestPromptNeedsAWholeLine, TestPromptGrace, TestWaitExitIsBounded
 - upload_test.go: TestSanitizeFileName, TestCreateUniqueNeverOverwrites
 
 ## internal/link
@@ -238,21 +242,23 @@ Package link builds and parses invite links and copy/paste codes.
 
 Imported by: cmd/setu, internal/client, internal/host, internal/service, mobile/setukit.
 
-- **link.go** — Package link builds and parses invite links and copy/paste codes.<br>DefaultWebURL, type Invite, Build, encodeOrdered, Parse, EncodeCode, DecodeCode
+- **link.go** — Package link builds and parses invite links and copy/paste codes.<br>DefaultWebURL, type Invite, Build, encodeOrdered, Parse, CheckRelay, EncodeCode, DecodeCode
 
 Tests:
-- link_test.go: TestBuildParse, TestCodeRoundTrip
+- link_test.go: TestBuildParse, TestCodeRoundTrip, TestCheckRelay, TestHostInLink
 
 ## internal/nostr
 
 Package nostr is a deliberately small Nostr (NIP-01) client used only as a decentralised, serverless rendezvous for WebRTC signaling.
 
-Imported by: cmd/setu, internal/client, internal/host, internal/nostr/relaytest, internal/service.
+Imported by: cmd/setu, internal/client, internal/host, internal/nostr/relaytest, internal/service, mobile/setukit.
 
 - **event.go** — Package nostr is a deliberately small Nostr (NIP-01) client used only as a decentralised, serverless rendezvous for WebRTC signaling.<br>KindSignal, DefaultRelays, type Event, Event.TagValue, Event.hash, Event.Verify, type Keypair, GenerateKey, Keypair.Sign
-- **pool.go** — Filter is the subset of NIP-01 filters setu needs.<br>type Filter, type Handler, type Pool, NewPool, Pool.Close, Pool.WaitConnected, Pool.Connected, Pool.setConnected, Pool.Publish, Pool.Subscribe, Pool.Unsubscribe, Pool.deliver, Pool.gcSeen, relay.run, relay.session, relay.handle, relay.send, relay.sendReq
+- **hostkey.go** — HostKey is a host's identity.<br>type HostKey, NewHostKey, ParseHostKey, HostKey.Private, HostKey.Public, hostKeyDigest, HostKey.Certify, CheckHostPublic, parseHostPublic, VerifyHost
+- **pool.go** — Filter is the subset of NIP-01 filters setu needs.<br>type Filter, Filter.match, type Handler, type Pool, NewPool, Pool.Close, Pool.WaitConnected, Pool.Connected, Pool.setConnected, Pool.Publish, Pool.Subscribe, Pool.Unsubscribe, Pool.deliver, Pool.dropOldestSeen, Pool.gcSeen, relay.run, relay.session, relay.handle, relay.send, relay.sendReq
 
 Tests:
+- internal_test.go: TestFilterMatch, TestSeenIsBounded, TestHostKey
 - nostr_test.go: TestSignVerify, TestPoolRoundTrip
 
 ## internal/nostr/relaytest
@@ -278,7 +284,7 @@ Imported by: cmd/setu, internal/service.
 - **notify.go** — Package notify shows desktop notifications on the host, so whoever sits at the machine notices when someone connects to it, even when no terminal is watching (the service, background shares).<br>type Func, Desktop, command, clean
 
 Tests:
-- notify_test.go: TestClean
+- notify_test.go: TestClean, TestMarkupEscaped
 
 ## internal/policy
 
@@ -289,7 +295,7 @@ Imported by: cmd/setu, internal/dashboard, internal/service.
 - **load_darwin.go** — ManagedPrefsPath is where macOS materialises a configuration profile payload whose PayloadType is Domain (device-level profiles).<br>ManagedPrefsPath, filePaths, loadNative
 - **load_other.go** — loadNative: Linux and the BSDs have no MDM preference store; MDM and configuration management tools deploy /etc/setu/policy.json instead.<br>filePaths, loadNative
 - **load_unix.go** — checkAdminOwned refuses a policy file not owned by root, or writable by group or others: a user must not be able to plant or edit the policy.<br>checkAdminOwned
-- **load_windows.go** — RegistryKey is where Group Policy, Intune (ADMX ingestion) and other MDMs put the policy.<br>RegistryKey, filePaths, loadNative, loadKey, readField, readStringValues, checkAdminOwned, isGPMarker, sortItemNames
+- **load_windows.go** — RegistryKey is where Group Policy, Intune (ADMX ingestion) and other MDMs put the policy.<br>RegistryKey, filePaths, loadNative, loadKey, readField, readStringValues, checkAdminOwned, checkOwner, checkOnlyAdminsGrant, isGPMarker, sortItemNames
 - **policy.go** — Package policy reads the managed policy an organisation deploys to a device through its MDM (Intune, Jamf, Kandji, VaanarSena, Group Policy, configuration management, ...) and checks setu's settings against it.<br>Domain, type Policy, type Duration, Duration.UnmarshalJSON, Duration.MarshalJSON, Duration.D, Policy.Source, Policy.Managed, Policy.Hash, Parse, parseProfilePrefs, Policy.validate, Load, LoadFile, type Violation, Violation.Error, violation, Policy.CheckShare, DesktopCommand, Policy.CheckDesktop, Policy.FileTransferAllowed, Policy.AudioAllowed, Policy.CheckAudio, Policy.CheckService, Policy.CheckCommand, Policy.Relays, Policy.CheckWebURL, Policy.CheckPairing, Policy.DeviceRoom, Policy.CheckUpdate, Policy.DeviceIdle, Policy.MinPassword, Policy.CheckPassword, Policy.Clients, Policy.ShareExpiry, Policy.IdleTimeout, Policy.CheckKeyValidity, Policy.AuditConfig, Policy.AuditAttributes, Policy.Redacted
 
 Tests:
@@ -297,6 +303,20 @@ Tests:
 - idle_test.go: TestIdleTimeout
 - load_windows_test.go: TestRegistryLayout
 - policy_test.go: TestParseStrict, TestProfilePrefsIgnorePayloadKeys, TestChecks, TestDisable, TestAuditConfig, TestLoadFileRefusesUserOwned
+
+## internal/private
+
+Package private checks and sets who may access setu's state files.
+
+Imported by: internal/access, internal/history, internal/policy, internal/service.
+
+- **private.go** — Package private checks and sets who may access setu's state files.
+- **private_unix.go** — Check refuses a file that group or others can access.<br>Check, CheckInfo, Restrict
+- **private_windows.go** — Access rights that let someone read or change a file's contents, remove it, or give themselves those rights.<br>Read, Write, Replace, Grants, IsAdmin, Name, currentUser, Check, CheckInfo, Restrict
+
+Tests:
+- private_unix_test.go: TestCheckAndRestrict
+- private_windows_test.go: TestCheckAndRestrict
 
 ## internal/proc
 
@@ -330,7 +350,7 @@ Package rtc wraps the pion/webrtc bits shared by host and client.
 Imported by: cmd/setu, internal/client, internal/host, internal/service.
 
 - **candidates.go** — Addresses lists the network addresses a peer advertised in its SDP: public (server reflexive: the address its NAT presents to the internet) and local (host candidates).<br>Addresses
-- **rtc.go** — Package rtc wraps the pion/webrtc bits shared by host and client.<br>DefaultICE, GatherTimeout, toPion, ValidateICE, NewPeer, WaitGathered, Offer, Answer
+- **rtc.go** — Package rtc wraps the pion/webrtc bits shared by host and client.<br>DefaultICE, GatherTimeout, toPion, ValidateICE, NewCertificate, NewPeer, WaitGathered, Offer, Answer
 
 Tests:
 - candidates_test.go: TestAddresses
@@ -345,12 +365,12 @@ Imported by: cmd/setu, internal/access, internal/audit, internal/client, interna
 - **device_unix.go**<br>checkKeyFileMode
 - **device_windows.go** — checkKeyFileMode is a no-op on Windows: the key lives in the user's profile, whose ACL already restricts it to the user and administrators.<br>checkKeyFileMode
 - **pairing.go** — NewPairingCode returns a random code formatted for reading aloud, such as "7K2M-QX9D-4HRT".<br>NewPairingCode, NormalizePairingCode, NewPairingVerifier
-- **secure.go** — Package secure holds the cryptographic primitives shared by the host, the terminal client and (mirrored in JavaScript) the static web client.<br>PBKDF2Iterations, MinPBKDF2Iterations, type Secret, NewSecret, Secret.String, ParseSecret, type Room, NewRoom, SignalAAD, Room.Seal, Room.Open, Fingerprint, sortedPair, SAS, PasswordKey, type PasswordVerifier, NewPasswordVerifier, PasswordVerifier.Validate, AuthProof, RandomBytes, RandomID, ResumeTokenSize, ResumeID, ResumeHash
+- **secure.go** — Package secure holds the cryptographic primitives shared by the host, the terminal client and (mirrored in JavaScript) the static web client.<br>PBKDF2Iterations, MinPBKDF2Iterations, MaxPBKDF2Iterations, type Secret, NewSecret, Secret.String, ParseSecret, type Room, NewRoom, SignalAAD, Room.Seal, Room.Open, Fingerprint, CommitFingerprint, VerifyFingerprintCommit, sortedPair, SAS, PasswordKey, type PasswordVerifier, NewPasswordVerifier, PasswordVerifier.Validate, AuthProof, RandomBytes, RandomID, ResumeTokenSize, ResumeID, ResumeHash
 
 Tests:
 - device_test.go: TestDeviceSignatureFromWebCrypto, TestDeviceSignRoundTripAndTamper, TestDeviceKeyFile, TestNormalizeDeviceFingerprint
 - pairing_test.go: TestPairingCode
-- secure_test.go: TestSecretRoundTrip, TestSealOpen, TestVectors, TestFingerprint, TestPasswordKeyMinIterations, TestResumeID
+- secure_test.go: TestSecretRoundTrip, TestSealOpen, TestVectors, TestFingerprint, TestPasswordKeyMinIterations, TestResumeID, TestFingerprintConflict, TestFingerprintCommit, TestPasswordKeyBounds
 
 ## internal/service
 
@@ -360,19 +380,19 @@ Imported by: cmd/setu, internal/dashboard.
 
 - **access.go** — EnforceAccess asks the running service to apply changed block and allow lists at once (it also does so by itself within seconds): profile is a profile name, or access.AllScope for every profile.<br>EnforceAccess
 - **autoupdate.go** — ErrUpdated is returned by Supervisor.Run when the setu binary was replaced (by an automatic update or `setu upgrade`) and the supervisor stopped so that the caller can start the new one.<br>ErrUpdated, updater.start, updater.enabled, updater.tick
-- **config.go** — Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit...<br>type Config, type Profile, type DesktopProfile, Profile.Label, type PersonalKey, type Duration, Duration.MarshalJSON, Duration.UnmarshalJSON, MaxClientsLimit, ValidName, Dir, ConfigPath, LockPath, LogPath, EnsureDir, Load, Save, writePrivate, Config.Names, Config.Get, newKey, Profile.NewKeys, Profile.Rotate, Profile.restartExpiry, Profile.AddPersonalKey, Profile.People, Profile.Validate, Profile.CheckPolicy, Profile.Active, Profile.ICE, Profile.relays, Profile.AuthMode, AuthDevices, AuthPassword, AuthNone, type Link, Profile.Links, fingerprint
+- **config.go** — Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit...<br>type Config, type Profile, type DesktopProfile, Profile.Label, type PersonalKey, type Duration, Duration.MarshalJSON, Duration.UnmarshalJSON, MaxClientsLimit, ValidName, Dir, ConfigPath, LockPath, LogPath, EnsureDir, ErrChanged, Load, Save, contentID, writePrivate, Config.Names, Config.Get, newKey, Profile.NewKeys, Profile.Rotate, Profile.restartExpiry, Profile.AddPersonalKey, Profile.People, Profile.Validate, Profile.CheckPolicy, Profile.Active, Profile.ICE, Profile.relays, Profile.AuthMode, AuthDevices, AuthPassword, AuthNone, type Link, Profile.Links, fingerprint
 - **console_other.go** — DetachConsole is only needed on Windows.<br>DetachConsole
 - **console_windows.go** — DetachConsole releases the console window Task Scheduler opened for the supervisor, so it runs without a visible window.<br>DetachConsole
-- **devices.go** — DeviceState is the content of devices.json.<br>type DeviceState, type ProfileDevices, type Device, HowPairing, HowPassword, HowManual, type Pairing, Binding, BindingLabel, DevicesPath, devicesLock, LoadDevices, UpdateDevices, DeviceState.Profile, ProfileDevices.Fingerprints, ProfileDevices.ActivePairing, ProfileDevices.Forget, lockFile, deviceStore.Known, deviceStore.stale, deviceStore.Remember, deviceStore.Pairing, deviceStore.Pair, deviceStore.add, deviceStore.device
+- **devices.go** — DeviceState is the content of devices.json.<br>type DeviceState, type ProfileDevices, type Device, passwordID, HowPairing, HowPassword, HowManual, type Pairing, Binding, BindingLabel, DevicesPath, devicesLock, LoadDevices, UpdateDevices, DeviceState.Profile, ProfileDevices.Fingerprints, ProfileDevices.ActivePairing, ProfileDevices.Forget, lockFile, deviceStore.current, deviceStore.prune, deviceStore.admitted, deviceStore.Known, deviceStore.stale, deviceStore.Remember, deviceStore.Pairing, deviceStore.Pair, deviceStore.add, deviceStore.device
 - **doctor.go** — Finding is one result of `setu doctor`.<br>type Finding, LevelFail, LevelWarn, LevelInfo, Profile.Findings
+- **hostkey.go** — HostKeyPath locates the key that proves to clients that they reached this computer (see nostr.HostKey).<br>HostKeyPath, LoadHostKey, createHostKey
 - **install.go** — Unit describes what autostart should run.<br>type Unit, Unit.Args, Unit.env, run, writeFile
 - **install_darwin.go** — Install writes and loads a launchd agent for the current user.<br>plistPath, xmlEscape, renderPlist, guiDomain, Install, Uninstall, AutostartStatus
 - **install_linux.go** — systemdQuote quotes one word for an ExecStart= or Environment= line.<br>unitPath, systemdQuote, renderSystemd, Install, Uninstall, AutostartStatus
 - **install_other.go** — Install is not supported here; run `setu service run` under the system's own service manager.<br>Install, Uninstall, AutostartStatus
 - **install_windows.go** — renderTask builds a Task Scheduler definition that starts the supervisor at logon, in the user's session, with no time limit (the default kills tasks after 72 hours) and least privilege.<br>xmlEscape, renderTask, utf16File, Install, Uninstall, AutostartStatus
-- **ops.go** — DefaultPairFor is how long a pairing code works unless told otherwise: long enough to pick up the other device, short enough not to linger.<br>DefaultPairFor, ErrExpired, SetEnabled, RotateKeys, updateProfile, NewPairing, StartPairing, RemoveDevice
-- **perm_unix.go** — checkPrivate refuses a secrets file that group or others can access.<br>checkPrivate
-- **perm_windows.go** — checkPrivate is a no-op on Windows: files under %LOCALAPPDATA% inherit an ACL that grants access only to the user, SYSTEM and administrators.<br>checkPrivate
+- **ops.go** — DefaultPairFor is how long a pairing code works unless told otherwise: long enough to pick up the other device, short enough not to linger.<br>DefaultPairFor, ErrExpired, SetEnabled, RotateKeys, updateProfile, tryUpdateProfile, NewPairing, StartPairing, RemoveDevice
+- **perm.go** — checkPrivate refuses a secrets file that other users can access.<br>checkPrivate
 - **supervisor.go** — Supervisor serves every active profile in one directory.<br>type Supervisor, runner.idle, Supervisor.Run, Supervisor.interval, statKey, Supervisor.reconcile, Supervisor.logOnce, runner.stop, Supervisor.stopAll, Supervisor.publish, Supervisor.Shares, Supervisor.Session, Supervisor.serve, hostConfig, prefixWriter.printf, prefixWriter.Write, acquireLock, RunningPID, OpenLog
 
 Tests:
@@ -381,6 +401,7 @@ Tests:
 - desktop_test.go: TestDesktopProfileValidate, TestDesktopProfilePolicy, TestDesktopHostConfig
 - devices_test.go: TestDeviceStorePairing, TestDeviceStorePolicy, TestForget, TestDeviceStoreForgetsIdleDevices
 - doctor_test.go: TestFindings
+- hardening_test.go: TestSaveRefusesLostUpdate, TestUpdateProfileConcurrently, TestDevicesForgottenWithTheirPassword, TestDeviceLimitLowered, TestLoadHostKey, TestSupervisorPolicyWithBrokenConfig
 - install_darwin_test.go: TestRenderPlist
 - install_linux_test.go: TestRenderSystemd
 - install_windows_test.go: TestRenderTask
@@ -417,7 +438,7 @@ Tests:
 Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile.
 
 - **session.go** — States reported through Listener.OnState.<br>StateConnecting, StateConnected, StateReconnecting, StateSuspended, StateOffline, StateEnded, StateFailed, PromptPassword, PromptPairing, type Listener, type Ready, type Config, type Session, NewSession, Session.Start, Session.Write, Session.SendControl, Session.RefreshScreen, Session.Resize, Session.SetBackground, Session.Suspend, Session.Kick, Session.SubmitSecret, Session.CancelPrompt, Session.Close, Session.State, Session.poke, Session.emit, Session.setState, Session.logf, Session.takeFlags, Session.run, Session.finish, Session.sleep, Session.waitKick, Session.dial, Session.ask, Session.serve, Session.control, Session.ended, Session.deliver, Session.drain, refused
-- **setukit.go** — Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile.<br>ProtocolVersion, type Invite, ParseInvite, DeviceFingerprint, checkPublicKey, checkRelay
+- **setukit.go** — Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile.<br>ProtocolVersion, type Invite, ParseInvite, DeviceFingerprint, checkPublicKey
 - **signer.go** — Signer is the app's device key, which it keeps where nothing can read it (the Secure Enclave on iOS, StrongBox or the TEE on Android).<br>type Signer, newSigner, signer.Public, signer.Sign
 - **tools.go** — gomobile bind needs golang.org/x/mobile/bind in this module; the tag keeps it out of every build.
 
@@ -449,16 +470,16 @@ Command releasesign makes and uses the ed25519 key that signs setu releases (SHA
 
 The web client (`web/js`, served from GitHub Pages) and the dashboard page (embedded in the binary).
 
-- **web/js/app.mjs** — setu web client: joins a shared terminal peer-to-peer from the browser.<br>PROTO_VERSION, GATHER_TIMEOUT, ERR_RESUME, PING_EVERY, DEAD_AFTER, RESUME_WINDOW, ATTEMPT_TIMEOUT, MAX_BACKOFF, show, step, setStatus, fail, termNotice, log, waitGathered, validIce, answerOffer, sendCtl, MAX_FRAME, sendInput, onMessage, deviceId, clientInfo, onHello, onReady, lost, scheduleReconnect, reconnect, resumeRejected, giveUp, stopReconnect, kick, sendVisibility, restoreKept, leave, probe, notice, beforeUnload, wakeLock, release, setupTerminal, touchScroll, KEYS, disarmCtrl, setupKeys, joinNostr, joinManual, start, rememberDevice, showDevice, boot
+- **web/js/app.mjs** — setu web client: joins a shared terminal peer-to-peer from the browser.<br>PROTO_VERSION, GATHER_TIMEOUT, ERR_RESUME, PING_EVERY, DEAD_AFTER, RESUME_WINDOW, ATTEMPT_TIMEOUT, MAX_BACKOFF, show, step, setStatus, fail, termNotice, log, waitGathered, validIce, newCertificate, answerOffer, sendCtl, MAX_FRAME, sendInput, onMessage, deviceId, clientInfo, onHello, onReady, lost, scheduleReconnect, reconnect, resumeRejected, giveUp, stopReconnect, kick, sendVisibility, restoreKept, leave, probe, notice, beforeUnload, wakeLock, release, setupTerminal, touchScroll, KEYS, disarmCtrl, setupKeys, joinNostr, joinManual, start, rememberDevice, showDevice, boot
 - **web/js/audio.mjs** — setu remote desktop sound: decodes the host's IMA ADPCM packets (internal/desktop/audio.go has the wire format) and plays them with Web Audio, a little behind real time so network jitter does not cut it up.<br>MSG_AUDIO, HEADER, PER_CHANNEL, LEAD, MAX_LAG, STEPS, INDEX, decodePacket, createPlayer
-- **web/js/crypto.mjs** — Mirrors internal/secure and internal/link in Go.<br>PBKDF2_MIN_ITER, b64urlDecode, b64urlEncode, b64Decode, b64Encode, unhex, randomBytes, sha256, resumeId, hkdf, deriveRoom, seal, open, fingerprint, sas, passwordKey, authProof, pipe, encodeCode, decodeCode, parseInvite, normalizePairingCode
+- **web/js/crypto.mjs** — Mirrors internal/secure and internal/link in Go.<br>PBKDF2_MIN_ITER, PBKDF2_MAX_ITER, b64urlDecode, b64urlEncode, b64Decode, b64Encode, unhex, randomBytes, sha256, resumeId, hkdf, deriveRoom, seal, open, fingerprint, commitFingerprint, sas, passwordKey, authProof, pipe, encodeCode, decodeCode, parseInvite, normalizePairingCode
 - **web/js/desktop.mjs** — setu remote desktop viewer: draws the host's screen updates on a canvas and turns mouse, touch, keyboard and clipboard events into input for the host.<br>MSG_TILE, MSG_FRAME_END, ENC_PNG, CLIP_PART, TYPE_PART, LONG_PRESS, TAP_SLOP, COPY_WAIT, CODE_FOR_KEY, createDesktop, toast
 - **web/js/device.mjs** — Device keys (mirrors internal/secure/device.go).<br>DB, STORE, ID, ALG, idb, generate, deviceKey, forgetDevice, hasStoredDevice, deviceTranscript, signDevice, deviceFingerprint
 - **web/js/keep.mjs** — Keeps a live session resumable when this tab is reloaded.<br>KEY, PREF, KEEP_TTL, keepEnabled, setKeepEnabled, keepSession, touchKept, loadKept, clearKept
 - **web/js/keymap.mjs** — Keyboard conventions between the viewer's device and the remote computer.<br>SWAP, MODIFIERS, hostCode, isShortcut, combos, chunks
-- **web/js/nostr.mjs** — Minimal nostr client mirroring internal/nostr (ephemeral signaling only).<br>KIND_SIGNAL, DEFAULT_RELAYS, generateKey, eventHash, signEvent, verifyEvent, Pool
+- **web/js/nostr.mjs** — Minimal nostr client mirroring internal/nostr (ephemeral signaling only).<br>KIND_SIGNAL, DEFAULT_RELAYS, generateKey, eventHash, signEvent, verifyEvent, verifyHost, matches, MAX_SEEN, Pool
 - **web/js/upload.mjs** — File upload to the host (see internal/host/upload.go): one data channel per file carries a header, the bytes and the host's receipt, so a large file never delays keystrokes or screen updates on the other channels.<br>CHUNK, HIGH_WATER, uploadFile, uploadAll, dropTarget
-- **internal/dashboard/static/app.js** — setu dashboard.<br>POLL_MS, ANALYTICS_MS, PAGES, h, SVGNS, s, setProps, append, icon, t, isSet, dur, ago, until, shortTime, who, cap, sentence, sourceName, authLabel, network, EVENT_COLOR, describe, AuthError, api, boot, route, needsAnalytics, poll, loadAnalytics, banner, render, renderNav, head, serviceLine, rangePicker, attention, linkBtn, overview, kpi, chartHead, bucketLabel, barChart, fullDate, niceStep, whoCard, hoursCard, sourcesCard, liveCard, rolePill, feed, recentCard, sessions, shareCard, clientTable, authText, profiles, profileStatus, profileCard, fact, devicesTable, parseDuration, KIND_LABELS, activity, activityList, renderActivityList, dialog, toast, act, disconnect, stopShare, setEnabled, rotate, pair, removeDevice, KIND_TEXT, FOR_OPTIONS, activeRules, accessSummary, accessPage, accessCard, select, addRule, removeRule, blockClient, shareAction, disconnectAll, endSession, gate, signOut, THEMES, initTheme, applyTheme
+- **internal/dashboard/static/app.js** — setu dashboard.<br>POLL_MS, ANALYTICS_MS, PAGES, h, SVGNS, s, setProps, append, icon, t, isSet, dur, ago, until, shortTime, who, cap, sentence, sourceName, authLabel, network, EVENT_COLOR, describe, AuthError, api, SECRET_KEY, keepSecret, boot, route, needsAnalytics, poll, loadAnalytics, banner, render, renderNav, head, serviceLine, rangePicker, attention, linkBtn, overview, kpi, chartHead, bucketLabel, barChart, fullDate, niceStep, whoCard, hoursCard, sourcesCard, liveCard, rolePill, feed, recentCard, sessions, shareCard, clientTable, authText, profiles, profileStatus, profileCard, fact, devicesTable, parseDuration, KIND_LABELS, activity, activityList, renderActivityList, dialog, toast, act, disconnect, stopShare, setEnabled, rotate, pair, removeDevice, KIND_TEXT, FOR_OPTIONS, activeRules, accessSummary, accessPage, accessCard, select, addRule, removeRule, blockClient, shareAction, disconnectAll, endSession, gate, signOut, THEMES, initTheme, applyTheme
 - **web/test/audio.test.mjs** — Remote desktop sound decoding, against a packet the Go encoder made (internal/desktop/audio_test.go): node --test web/test/audio.test.mjs
 - **web/test/browser-e2e.mjs** — Browser end-to-end test: real Chromium -> web client -> public nostr relays -> `setu share` (pion + PTY).<br>startHost, until
 - **web/test/crypto.test.mjs** — Cross-checks web/js/crypto.mjs against the Go test vectors in internal/secure/secure_test.go.<br>FPA, FPB

@@ -50,6 +50,7 @@ go build -o setu ./cmd/setu && SETU_LOCAL_RELAY=1 node web/test/browser-e2e.mjs
 #   set PLAYWRIGHT_MODULE=/path/to/node_modules/playwright if it is installed elsewhere
 
 go build -o bin/ ./cmd/setu && scripts/smoke.sh ./bin/setu      # CLI smoke test (public relays)
+scripts/install-test.sh                                         # install.sh against signed, unsigned and forged releases
 
 cd tools/docsgen && go run .          # regenerate docs/*.html + search index after editing docs/src
 cd tools/docsgen && go run . -check   # CI: stale HTML, broken links, undocumented CLI flags
@@ -115,7 +116,11 @@ These override any default attribution a coding agent or its tooling adds:
 2. The client publishes an encrypted `hello` to the room; the host
    (`internal/host/signal_nostr.go`) answers with an encrypted SDP offer; the
    client sends the answer. Which personal key decrypted the request decides
-   the client's role and identity, never anything the client claims.
+   the client's role and identity, never anything the client claims. The link
+   also names the host's public key (`h=`): clients ignore answers it did not
+   certify (`internal/nostr/hostkey.go`), because every link holder can
+   decrypt joins. The client's `hello` commits to its DTLS certificate, which
+   is what makes the 6-digit verification code trustworthy.
 3. Over the WebRTC data channel `"setu"`, the host sends `hello` (auth
    challenge, nonce), the client sends `auth`, the host sends `ready`, then
    binary PTY output. Message types live in `internal/proto` and are mirrored
@@ -141,7 +146,8 @@ separate step after auth.
   buffer, admission, lockout), `peer` (per-client state machine:
   negotiating → authing → approving → ready).
 - `internal/client`: `setu join`, including reconnect/resume.
-- `internal/service`: always-on profiles. `config.json` (profiles, keys,
+- `internal/service`: always-on profiles. `host.key` proves this host to
+  clients and is kept when links rotate. `config.json` (profiles, keys,
   password verifiers; written by the CLI) and `devices.json` (known devices
   and pairing codes; written by the CLI *and* the running supervisor under
   `devices.lock`). The supervisor polls `config.json` and restarts a profile
@@ -167,6 +173,9 @@ separate step after auth.
   over `internal/control` (a Unix socket in each host's 0700 directory);
   analytics come from `internal/history` (`history.jsonl`, connection
   metadata only). Changes reuse `internal/service/ops.go`.
+- `internal/private`: the one check that a state file is owner-only (modes on
+  Unix, the DACL on Windows). Every package that reads or writes secrets or
+  rules uses it.
 - `internal/access`: block/allow lists (`access.json` in the service dir or a
   background share's dir). Enforced by the host in `login`, `resume` and the
   `maintain` loop through `host.Config.Access`; an unreadable file denies

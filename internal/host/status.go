@@ -210,12 +210,35 @@ func (s *Session) Enforce() int {
 	return n
 }
 
-// DisconnectAll disconnects every connected client (revoking their resume
-// tokens) and reports how many there were.
+// DisconnectAll disconnects every connected client and reports how many
+// there were. Nobody can resume afterwards, including clients whose
+// connection had already dropped.
 func (s *Session) DisconnectAll(reason string) int {
+	if n := s.revokeDropped(nil); n > 0 {
+		s.logf("%d dropped client(s) can no longer resume: %s", n, reason)
+	}
 	n := 0
 	for _, p := range s.readyPeers(false) {
 		if s.Disconnect(p.id, reason) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// DisconnectPerson disconnects everyone who joined with name's personal key
+// and reports how many connections there were. Like DisconnectAll, it also
+// reaches connections that had dropped and could still resume.
+func (s *Session) DisconnectPerson(name, reason string) int {
+	if name == "" {
+		return 0 // the shared links: not a person
+	}
+	if n := s.revokeDropped(func(t *ticket) bool { return t.keyName == name }); n > 0 {
+		s.logf("%d dropped connection(s) of %s can no longer resume: %s", n, name, reason)
+	}
+	n := 0
+	for _, p := range s.readyPeers(false) {
+		if p.keyName == name && s.Disconnect(p.id, reason) == nil {
 			n++
 		}
 	}

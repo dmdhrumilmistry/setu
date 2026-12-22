@@ -113,6 +113,7 @@ type backend interface {
 	pair(pol *policy.Policy, name string) (string, time.Time, error)
 	removeDevice(name, fp string) error
 	disconnect(ctx context.Context, source string, client int) error
+	disconnectPerson(ctx context.Context, source, name string) (int, error)
 	stopShare(id string) error
 	// shareOp runs a control operation (disconnect_all, pause, terminate,
 	// enforce) on a share and reports how many clients it disconnected.
@@ -411,17 +412,24 @@ func (s *Server) disconnectPerson(w http.ResponseWriter, r *http.Request, _ *ses
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	n := 0
+	var failed error
 	for _, sh := range s.be.snapshot(ctx).Shares {
 		if sh.Status == nil {
 			continue
 		}
-		for _, c := range sh.Status.Clients {
-			if c.Personal && c.Name == req.Name && s.be.disconnect(ctx, sh.Source, c.ID) == nil {
-				n++
-			}
+		// Asked of every share, not only where the person is connected now:
+		// a connection that dropped a minute ago could still resume.
+		k, err := s.be.disconnectPerson(ctx, sh.Source, req.Name)
+		if err != nil && failed == nil {
+			failed = fmt.Errorf("%s could not be asked: %w", sh.Source, err)
 		}
+		n += k
 	}
 	s.record("person:"+req.Name, fmt.Sprintf("%s disconnected from every session (%d connections)", req.Name, n))
+	if failed != nil {
+		writeErr(w, http.StatusBadGateway, failed)
+		return
+	}
 	writeJSON(w, map[string]any{"count": n})
 }
 
@@ -651,23 +659,33 @@ func (b *localBackend) removeDevice(name, fp string) error {
 }
 
 func (b *localBackend) disconnect(ctx context.Context, source string, client int) error {
+	_, err := b.call(ctx, source, control.Request{Op: control.OpDisconnect, Client: client})
+	return err
+}
+
+func (b *localBackend) disconnectPerson(ctx context.Context, source, name string) (int, error) {
+	resp, err := b.call(ctx, source, control.Request{Op: control.OpDisconnectPerson, Person: name})
+	return resp.Count, err
+}
+
+// call sends req to the process that hosts source.
+func (b *localBackend) call(ctx context.Context, source string, req control.Request) (control.Response, error) {
 	kind, name, _ := strings.Cut(source, ":")
 	switch {
 	case kind == "profile" && nameRE.MatchString(name):
-		_, err := control.Call(ctx, b.dir, control.Request{Op: control.OpDisconnect, Profile: name, Client: client})
-		return err
+		req.Profile = name
+		return control.Call(ctx, b.dir, req)
 	case kind == "share" && shareIDRE.MatchString(name):
 		info, err := daemon.Find(name)
 		if err != nil {
-			return err
+			return control.Response{}, err
 		}
 		if info.ID != name {
-			return errors.New("There is no background share with that id.")
+			return control.Response{}, errors.New("There is no background share with that id.")
 		}
-		_, err = control.Call(ctx, info.Dir, control.Request{Op: control.OpDisconnect, Client: client})
-		return err
+		return control.Call(ctx, info.Dir, req)
 	}
-	return errors.New("There is no such share.")
+	return control.Response{}, errors.New("There is no such share.")
 }
 
 func (b *localBackend) stopShare(id string) error {

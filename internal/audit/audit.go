@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/user"
@@ -279,15 +280,25 @@ func New(ctx context.Context, cfg Config, opt Options) (*Logger, error) {
 			otlploghttp.WithCompression(otlploghttp.GzipCompression),
 			otlploghttp.WithTimeout(exportTimeout),
 		}
+		transport := http.DefaultTransport.(*http.Transport).Clone()
 		if u.Scheme == "https" {
 			tlsCfg, err := cfg.tlsConfig()
 			if err != nil {
 				return nil, err
 			}
-			opts = append(opts, otlploghttp.WithTLSClientConfig(tlsCfg))
+			transport.TLSClientConfig = tlsCfg
 		} else if cfg.CAFile != "" || cfg.CertFile != "" {
 			return nil, errors.New("audit TLS options need an https:// endpoint")
 		}
+		// Never follow a redirect: it would send the collector's credentials
+		// and the records to an address nobody configured, or over http.
+		opts = append(opts, otlploghttp.WithHTTPClient(&http.Client{
+			Transport: transport,
+			Timeout:   exportTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}))
 		exp, err = otlploghttp.New(ctx, opts...)
 		if err != nil {
 			return nil, fmt.Errorf("audit exporter: %w", err)

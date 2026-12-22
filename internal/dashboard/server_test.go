@@ -48,6 +48,10 @@ func (f *fakeBackend) disconnect(_ context.Context, source string, client int) e
 	f.calls = append(f.calls, "disconnect:"+source)
 	return nil
 }
+func (f *fakeBackend) disconnectPerson(_ context.Context, source, name string) (int, error) {
+	f.calls = append(f.calls, "disconnect:"+source+":"+name)
+	return 0, nil
+}
 func (f *fakeBackend) stopShare(id string) error {
 	f.calls = append(f.calls, "stop:"+id)
 	return nil
@@ -203,15 +207,22 @@ func TestLoginIsOneTime(t *testing.T) {
 	if w := h.do("POST", "/api/session", `{"token":"`+h.token+`"}`, withType("text/plain")); w.Code != 403 {
 		t.Fatalf("non-JSON login: %d", w.Code)
 	}
-	cookie, _ := h.login()
+	cookie, csrf := h.login()
 	if w := h.do("POST", "/api/session", `{"token":"`+h.token+`"}`); w.Code != 401 {
 		t.Fatalf("token worked twice: %d", w.Code)
 	}
-	if w := h.do("GET", "/api/state", "", withCookie(cookie)); w.Code != 200 || !strings.Contains(w.Body.String(), `"claude"`) {
+	if w := h.do("GET", "/api/state", "", withCookie(cookie), withCSRF(csrf)); w.Code != 200 || !strings.Contains(w.Body.String(), `"claude"`) {
 		t.Fatalf("state: %d %s", w.Code, w.Body)
 	}
 	if w := h.do("GET", "/api/state", "", withCookie("forged")); w.Code != 401 {
 		t.Fatalf("forged cookie: %d", w.Code)
+	}
+	// Browsers send the cookie to every port of the host, so another local
+	// program can come by it. On its own it must open nothing.
+	for _, path := range []string{"/api/session", "/api/state", "/api/analytics"} {
+		if w := h.do("GET", path, "", withCookie(cookie)); w.Code != 401 && w.Code != 403 {
+			t.Fatalf("%s with the cookie alone: %d", path, w.Code)
+		}
 	}
 }
 
@@ -306,22 +317,22 @@ func TestSessionExpiry(t *testing.T) {
 	h := newHarness(t)
 	cookie, csrf := h.login()
 	h.now = h.now.Add(sessionIdle + time.Second)
-	if w := h.do("GET", "/api/state", "", withCookie(cookie)); w.Code != 401 {
+	if w := h.do("GET", "/api/state", "", withCookie(cookie), withCSRF(csrf)); w.Code != 401 {
 		t.Fatalf("idle session still works: %d", w.Code)
 	}
 	h2 := newHarness(t)
 	cookie, csrf = h2.login()
 	for range 30 { // keep it busy, past the absolute limit
 		h2.now = h2.now.Add(sessionMax / 25)
-		h2.do("GET", "/api/state", "", withCookie(cookie))
+		h2.do("GET", "/api/state", "", withCookie(cookie), withCSRF(csrf))
 	}
-	if w := h2.do("GET", "/api/state", "", withCookie(cookie)); w.Code != 401 {
+	if w := h2.do("GET", "/api/state", "", withCookie(cookie), withCSRF(csrf)); w.Code != 401 {
 		t.Fatalf("session outlived its maximum: %d", w.Code)
 	}
 	h3 := newHarness(t)
 	cookie, csrf = h3.login()
 	h3.do("POST", "/api/logout", `{}`, withCookie(cookie), withCSRF(csrf))
-	if w := h3.do("GET", "/api/state", "", withCookie(cookie)); w.Code != 401 {
+	if w := h3.do("GET", "/api/state", "", withCookie(cookie), withCSRF(csrf)); w.Code != 401 {
 		t.Fatalf("session works after sign-out: %d", w.Code)
 	}
 }

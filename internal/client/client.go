@@ -276,16 +276,27 @@ func dial(ctx context.Context, invite string, opt Options, rs *resumeState) (*Co
 	if inv.Secret != "" {
 		relays := inv.Relays
 		if len(opt.Relays) > 0 {
-			relays = opt.Relays
+			relays = opt.Relays // chosen by the user, not by the link
+		} else {
+			for _, r := range relays {
+				if err := link.CheckRelay(r); err != nil {
+					return nil, fmt.Errorf("this invite names a relay setu will not use: %w (if you trust it, pass it with --relay)", err)
+				}
+			}
 		}
 		if len(relays) == 0 {
 			relays = nostr.DefaultRelays
+		}
+		if inv.Host != "" {
+			if err := nostr.CheckHostPublic(inv.Host); err != nil {
+				return nil, err
+			}
 		}
 		resumeID := ""
 		if rs != nil {
 			resumeID = secure.ResumeID(rs.token)
 		}
-		pc, err = signalNostr(sctx, inv.Secret, relays, resumeID, opt.Desktop, opt.Logf, debugf)
+		pc, err = signalNostr(sctx, inv.Secret, inv.Host, relays, resumeID, opt.Desktop, opt.Logf, debugf)
 	} else {
 		if rs != nil {
 			return nil, errors.New("a --manual share cannot be resumed")
@@ -326,8 +337,8 @@ func (p *peerConn) stop() { p.once.Do(func() { close(p.done) }) }
 
 // newPeer uses exactly the ICE servers the host chose. desktop accepts the
 // screen and sound channels of a desktop share.
-func newPeer(ice []proto.ICEServer, desktop bool) (*peerConn, error) {
-	pc, err := rtc.NewPeer(ice)
+func newPeer(ice []proto.ICEServer, desktop bool, certs ...webrtc.Certificate) (*peerConn, error) {
+	pc, err := rtc.NewPeer(ice, certs...)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +447,7 @@ func signalManual(ctx context.Context, offerCode string, opt Options) (*peerConn
 	return pc, nil
 }
 
-func signalNostr(ctx context.Context, secretStr string, relays []string, resumeID string, desktop bool, logf, debugf func(string, ...any)) (*peerConn, error) {
+func signalNostr(ctx context.Context, secretStr, hostKey string, relays []string, resumeID string, desktop bool, logf, debugf func(string, ...any)) (*peerConn, error) {
 	sec, err := secure.ParseSecret(secretStr)
 	if err != nil {
 		return nil, err
@@ -446,6 +457,12 @@ func signalNostr(ctx context.Context, secretStr string, relays []string, resumeI
 		return nil, err
 	}
 	kp, err := nostr.GenerateKey()
+	if err != nil {
+		return nil, err
+	}
+	// The certificate exists before the join request, which commits to it:
+	// see secure.SAS.
+	cert, fp, err := rtc.NewCertificate()
 	if err != nil {
 		return nil, err
 	}
@@ -490,6 +507,11 @@ func signalNostr(ctx context.Context, secretStr string, relays []string, resumeI
 		if json.Unmarshal(pt, &m) != nil || m.SID != sid {
 			return
 		}
+		if hostKey != "" && !nostr.VerifyHost(hostKey, room.ID, ev.PubKey, m.HostSig) {
+			// Somebody else who holds the link. Keep waiting for the host.
+			debugf("ignoring an answer that is not from the host named in the invite")
+			return
+		}
 		switch m.Type {
 		case proto.SigReject:
 			finish(result{err: fmt.Errorf("%w: %s", ErrHostRejected, m.Reason)})
@@ -497,7 +519,7 @@ func signalNostr(ctx context.Context, secretStr string, relays []string, resumeI
 			gotOffer.Do(func() {
 				go func() {
 					debugf("received offer, answering")
-					pc, err := newPeer(m.ICE, desktop)
+					pc, err := newPeer(m.ICE, desktop, *cert)
 					if err != nil {
 						finish(result{err: err})
 						return
@@ -525,7 +547,7 @@ func signalNostr(ctx context.Context, secretStr string, relays []string, resumeI
 	// different times and ephemeral events are not stored.
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	hello := proto.Signal{Type: proto.SigHello, SID: sid, Resume: resumeID}
+	hello := proto.Signal{Type: proto.SigHello, SID: sid, Resume: resumeID, Commit: secure.CommitFingerprint(fp)}
 	send(hello)
 	for {
 		select {

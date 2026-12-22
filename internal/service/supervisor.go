@@ -19,6 +19,7 @@ import (
 	"github.com/dmdhrumilmistry/setu/internal/daemon"
 	"github.com/dmdhrumilmistry/setu/internal/history"
 	"github.com/dmdhrumilmistry/setu/internal/host"
+	"github.com/dmdhrumilmistry/setu/internal/nostr"
 	"github.com/dmdhrumilmistry/setu/internal/notify"
 	"github.com/dmdhrumilmistry/setu/internal/policy"
 	"github.com/dmdhrumilmistry/setu/internal/secure"
@@ -45,6 +46,7 @@ type Supervisor struct {
 	audit    *audit.Logger
 	auditFP  string
 	auditErr error
+	cfg      *Config // the last configuration that could be read
 
 	logged, seen map[string]bool // problem messages: already logged / seen this round
 
@@ -170,10 +172,17 @@ func (sv *Supervisor) reconcile(ctx context.Context) {
 	}()
 	cfg, err := Load(ConfigPath(sv.Dir))
 	if err != nil {
+		// The shares keep running on the last good configuration, but the
+		// managed policy and key expiry still apply to them below: a user
+		// must not be able to escape the policy by breaking the file.
 		sv.logOnce("config error (keeping current shares): %v", err)
-		return
+		cfg = sv.cfg
+	} else {
+		sv.cfg = cfg
 	}
-	sv.upd.autoPref = cfg.AutoUpdate == nil || *cfg.AutoUpdate
+	if cfg != nil {
+		sv.upd.autoPref = cfg.AutoUpdate == nil || *cfg.AutoUpdate
+	}
 
 	// The managed (MDM) policy is re-read on every pass, so a policy pushed
 	// to the device applies within seconds. An unreadable policy, or one
@@ -193,8 +202,11 @@ func (sv *Supervisor) reconcile(ctx context.Context) {
 		sv.logOnce("not serving any profile: %v", err)
 		return
 	}
-	auditCfg, err := pol.AuditConfig(cfg.Audit)
-	if err != nil {
+	if cfg == nil {
+		return // nothing was ever served
+	}
+	auditCfg, ignored := pol.AuditConfig(cfg.Audit)
+	if ignored != nil {
 		auditCfg, _ = pol.AuditConfig(audit.Config{}) // the policy's collector wins
 	}
 
@@ -206,6 +218,9 @@ func (sv *Supervisor) reconcile(ctx context.Context) {
 		_ = sv.audit.Shutdown(context.Background())
 		sv.audit, sv.auditErr = audit.New(ctx, auditCfg, audit.Options{Version: sv.Version, Logf: sv.Log.Printf, Attributes: pol.AuditAttributes()})
 		sv.auditFP = fp
+		if ignored != nil {
+			sv.Log.Printf("using the managed policy's audit settings instead of the service's own: %v", ignored)
+		}
 		switch {
 		case sv.auditErr != nil:
 			sv.logOnce("audit unavailable, not serving any profile until it works (retrying): %v", sv.auditErr)
@@ -336,7 +351,12 @@ func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Prof
 	out := &prefixWriter{l: sv.Log, prefix: name + ": "}
 	backoff := minBackoff
 	for {
-		cfg, err := hostConfig(name, p, pol)
+		key, err := LoadHostKey(sv.Dir)
+		if err != nil {
+			sv.Log.Printf("profile %s: %v", name, err)
+			return
+		}
+		cfg, err := hostConfig(name, p, pol, key)
 		if err != nil {
 			sv.Log.Printf("profile %s: %v", name, err)
 			return
@@ -345,7 +365,8 @@ func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Prof
 		if !p.NoNotify {
 			cfg.Notify = sv.notify
 		}
-		store := &deviceStore{dir: sv.Dir, profile: name, logf: out.printf, now: time.Now, pol: pol, idle: pol.DeviceIdle(time.Duration(p.DeviceIdle))}
+		store := &deviceStore{dir: sv.Dir, profile: name, logf: out.printf, now: time.Now, pol: pol, idle: pol.DeviceIdle(time.Duration(p.DeviceIdle)), password: passwordID(p.Password)}
+		store.prune()
 		cfg.Devices = store
 		// Block and allow lists live in their own file, read when it
 		// changes, so editing them never restarts a profile.
@@ -393,7 +414,7 @@ func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Prof
 	}
 }
 
-func hostConfig(name string, p *Profile, pol *policy.Policy) (host.Config, error) {
+func hostConfig(name string, p *Profile, pol *policy.Policy, key *nostr.HostKey) (host.Config, error) {
 	relays, err := pol.Relays(p.Relays)
 	if err != nil {
 		return host.Config{}, err
@@ -406,6 +427,7 @@ func hostConfig(name string, p *Profile, pol *policy.Policy) (host.Config, error
 		Dir:               p.Dir,
 		Profile:           name,
 		Relays:            relays,
+		HostKey:           key,
 		ICE:               p.ICE(),
 		PasswordVerifier:  p.Password,
 		PasswordEveryJoin: p.PasswordEveryJoin,
@@ -477,6 +499,12 @@ func (w *prefixWriter) Write(b []byte) (int, error) {
 
 // acquireLock creates a pid file, replacing one left by a dead process.
 func acquireLock(path string) (release func(), err error) {
+	// Two services starting together must not both take over a stale file.
+	unlock, err := lockFile(path + ".lock")
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	for range 2 {
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err == nil {

@@ -15,11 +15,10 @@ import (
 	"crypto/elliptic"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
 	"strings"
 
 	"github.com/dmdhrumilmistry/setu/internal/link"
+	"github.com/dmdhrumilmistry/setu/internal/nostr"
 	"github.com/dmdhrumilmistry/setu/internal/proto"
 	"github.com/dmdhrumilmistry/setu/internal/secure"
 )
@@ -66,7 +65,12 @@ func ParseInvite(s string) (*Invite, error) {
 		return nil, fmt.Errorf("the invite secret is damaged: %w", err)
 	}
 	for _, r := range inv.Relays {
-		if err := checkRelay(r); err != nil {
+		if err := link.CheckRelay(r); err != nil {
+			return nil, err
+		}
+	}
+	if inv.Host != "" {
+		if err := nostr.CheckHostPublic(inv.Host); err != nil {
 			return nil, err
 		}
 	}
@@ -75,7 +79,7 @@ func ParseInvite(s string) (*Invite, error) {
 		return nil, err
 	}
 	return &Invite{
-		Link:       link.Build(link.DefaultWebURL, link.Invite{Secret: inv.Secret, Relays: inv.Relays}),
+		Link:       link.Build(link.DefaultWebURL, link.Invite{Secret: inv.Secret, Relays: inv.Relays, Host: inv.Host}),
 		ShareID:    room.ID,
 		HasPairing: inv.Pairing != "",
 		Relays:     strings.Join(inv.Relays, ","),
@@ -97,25 +101,4 @@ func checkPublicKey(pub []byte) error {
 		return fmt.Errorf("device key: want a 65-byte uncompressed P-256 public key: %w", err)
 	}
 	return nil
-}
-
-// checkRelay accepts wss:// relays. Signaling is end-to-end encrypted, but
-// TLS to the relay is what keeps the network from seeing whose events the
-// phone fetches, so plain ws:// is accepted only on this device's loopback
-// (a relay for development, or the tests').
-func checkRelay(r string) error {
-	u, err := url.Parse(r)
-	if err != nil || u.Host == "" || u.User != nil {
-		return fmt.Errorf("relay %q is not a relay address", r)
-	}
-	switch u.Scheme {
-	case "wss":
-		return nil
-	case "ws":
-		h := u.Hostname()
-		if ip := net.ParseIP(h); h == "localhost" || (ip != nil && ip.IsLoopback()) {
-			return nil
-		}
-	}
-	return fmt.Errorf("relay %q is not a wss:// address", r)
 }

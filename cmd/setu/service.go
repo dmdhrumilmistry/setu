@@ -492,7 +492,7 @@ func printPairing(name, code string, expires time.Time, p *service.Profile, pers
 		}
 	}
 	if key != "" {
-		l := link.Build(p.WebURL, link.Invite{Secret: key, Relays: p.Relays, Pairing: code})
+		l := link.Build(p.WebURL, link.Invite{Secret: key, Relays: p.Relays, Pairing: code, Host: hostPublic()})
 		printLink(os.Stderr, "\x1b[1;32mPAIRING link\x1b[0m - scan it on the device you want to use; works once, until "+until+":", l)
 	}
 	fmt.Fprintf(os.Stderr, "\n\x1b[1mPAIRING CODE  %s\x1b[0m  (one device, until %s)\n", code, until)
@@ -546,11 +546,26 @@ func printDesktopServiceNotes() {
 	fmt.Fprintf(os.Stderr, "\nRemote desktop: %s\nStart serving with `setu service install` (or `setu service run`).\n", note)
 }
 
+// hostPublic returns the host key's public half for links. Without it the
+// links still work, but cannot prove which computer answers, so say so.
+func hostPublic() string {
+	dir, err := service.Dir()
+	if err == nil {
+		k, kerr := service.LoadHostKey(dir)
+		if kerr == nil {
+			return k.Public()
+		}
+		err = kerr
+	}
+	fmt.Fprintf(os.Stderr, "\nWARNING: %v\nThe links below do not identify this computer.\n", err)
+	return ""
+}
+
 // printProfile prints a profile's links (only person's, if person is set)
 // and its security settings.
 func printProfile(name string, p *service.Profile, person string) {
 	fmt.Fprintf(os.Stderr, "\nProfile %s: %s\n", name, p.Label())
-	for _, l := range p.Links() {
+	for _, l := range p.Links(hostPublic()) {
 		if person != "" && l.Person != person {
 			continue
 		}

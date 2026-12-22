@@ -488,8 +488,9 @@ func (p *Policy) CheckKeyValidity(d time.Duration) error {
 
 // AuditConfig merges a user's audit settings with the policy. When the
 // policy names a collector, auditing is forced on with the policy's
-// settings: users may add redaction patterns or make it required, but they
-// cannot turn it off, lower it to connections only, or send it elsewhere.
+// settings: users may make it required, but they cannot turn it off, lower
+// it to connections only, send it elsewhere, or add redaction patterns, since
+// a pattern such as ".*" would blank every command.
 func (p *Policy) AuditConfig(user audit.Config) (audit.Config, error) {
 	if p == nil || p.AuditEndpoint == "" {
 		return user, nil
@@ -504,6 +505,11 @@ func (p *Policy) AuditConfig(user audit.Config) (audit.Config, error) {
 	if input == "" {
 		input = user.Input
 	}
+	for _, r := range user.Redact {
+		if !slices.Contains(p.AuditRedact, r) {
+			return audit.Config{}, violation("AuditRedact", "extra redaction patterns can only be set in the policy")
+		}
+	}
 	return audit.Config{
 		Endpoint: p.AuditEndpoint,
 		Headers:  p.AuditHeaders,
@@ -512,7 +518,7 @@ func (p *Policy) AuditConfig(user audit.Config) (audit.Config, error) {
 		KeyFile:  p.AuditKeyFile,
 		Insecure: p.AuditInsecure,
 		Input:    input,
-		Redact:   append(append([]string(nil), p.AuditRedact...), user.Redact...),
+		Redact:   slices.Clone(p.AuditRedact),
 		Required: p.AuditRequired || user.Required,
 	}, nil
 }

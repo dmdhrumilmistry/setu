@@ -63,7 +63,7 @@ HKDF, PBKDF2, AES-GCM and HMAC in its standard library. The Rust options
 
 ### Invite
 
-`https://<pages>/#k=<secret>[&r=<relays>]`
+`https://<pages>/#k=<secret>[&h=<host key>][&r=<relays>]`
 
 The secret is 32 random bytes in base64url. It is derived into two values:
 
@@ -71,6 +71,15 @@ The secret is 32 random bytes in base64url. It is derived into two values:
   tag that looks like a nostr pubkey.
 * `key = HKDF-SHA256(secret, info="setu/v1/signal-key")`: the AES-256-GCM key
   for every signaling message.
+
+`h` is the public half of the host's key: 32 bytes (a BIP-340 x-only
+secp256k1 key) in base64url. A client with such a link accepts an offer or
+rejection only if its `host_sig` is that key's signature over
+`SHA-256("setu/v1/host\n" ‖ room_id ‖ "\n" ‖ event pubkey)`, and otherwise keeps
+waiting. The secret is shared by everyone who has the link, so this is what
+tells the host from another holder. The signature travels inside the
+encrypted message and covers a throwaway key, so relays cannot link a host's
+connections through it. Links without `h` (from older hosts) skip the check.
 
 A `--view-link` creates a second, independent secret. The host decides each
 client's role from which room the request arrived on, never from anything the
@@ -84,10 +93,18 @@ naming the recipient, and has this content:
 `base64(nonce ‖ AES-GCM(key, json, aad="setu/v1/signal|room|from|to"))`.
 
 ```
-client ──hello{sid,ts}──────────────▶ p=room_id         (retransmitted every 2 s)
-client ◀─offer{sid,sdp,ice,ts}─────── p=client_pubkey   (host owns the ICE config)
-client ──answer{sid,sdp,ts}─────────▶ p=room_id         (sent twice)
+client ──hello{sid,ts,commit}────────────▶ p=room_id         (retransmitted every 2 s)
+client ◀─offer{sid,sdp,ice,ts,host_sig}─── p=client_pubkey   (host owns the ICE config)
+client ──answer{sid,sdp,ts}──────────────▶ p=room_id         (sent twice)
 ```
+
+`commit` is `base64url(SHA-256("setu/v1/commit\n" ‖ fp))` of the client's own DTLS
+fingerprint, sent before it sees the host's. The host refuses an answer whose
+certificate does not match. Without it, someone between the two could look at
+both real certificates and try new ones until the 6-digit codes agree, about a
+million attempts; with it they get one blind attempt per join. A client that
+sends no `commit` (an older one) can still join, but the host shows no
+verification code for it.
 
 The host drops any message that:
 
@@ -152,8 +169,9 @@ while the page is visible), the client signals again with a new nostr key and
 the host's `hello` with `{t:"auth", resume, pos}` in place of a password proof:
 
 ```
-client ──hello{sid,ts,resume:id}──▶   host admits it past --max-clients, --once/--expire and the lockout,
-                                      but it must then present the token
+client ──hello{sid,ts,resume:id}──▶   host answers it despite --once/--expire, a pause or the lockout,
+                                      but it must then present the token, and --max-clients
+                                      still counts every other connected client
 host  → {t:"hello", …}
 client→ {t:"auth", resume:token, pos, device_key, device_sig}
 host  → {t:"ready", resume:newToken, pos, resumed:true}   then only the output after pos
@@ -381,7 +399,8 @@ audited and recorded. An unreadable file denies everyone.
 
 The HTTP side binds a loopback address, checks `Host` against its own
 address, exchanges the one-time fragment token for a cookie session, requires
-a CSRF header plus a same-origin JSON request for every change and serves an
+a secret header the page keeps (the cookie alone opens nothing, since browsers
+send it to every port) and a same-origin JSON request for every change, and serves an
 embedded page under a strict CSP. Analytics are computed per request from the
 history (bucketed by local day or hour).
 

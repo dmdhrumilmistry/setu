@@ -72,6 +72,15 @@ type Signal struct {
 	// the share is full or no longer accepts new clients. It is only a
 	// hint: the token itself is checked on the data channel.
 	Resume string `json:"resume,omitempty"`
+	// Commit (hello only) commits the client to its DTLS certificate before
+	// it sees the host's (secure.CommitFingerprint). It makes the short
+	// verification code trustworthy: nobody in the middle can choose a
+	// certificate afterwards that makes both sides show the same code.
+	Commit string `json:"commit,omitempty"`
+	// HostSig (offer, reject) proves that the host named in the invite
+	// published this message: nostr.HostKey.Certify over the room and the
+	// key the message is published with.
+	HostSig []byte `json:"host_sig,omitempty"`
 }
 
 // Control message types (text frames on the data channel). Binary frames are

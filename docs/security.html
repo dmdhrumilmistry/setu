@@ -110,11 +110,15 @@ an SSH private key.</p>
 </tr>
 <tr>
 <td>Verification code</td>
-<td>Both sides show a 6-digit code derived from both DTLS certificates. Different codes mean someone is in the middle.</td>
+<td>Both sides show a 6-digit code derived from both DTLS certificates. Different codes mean someone is in the middle. The client commits to its certificate before it sees the host's, so nobody in between can pick one that makes the codes match.</td>
+</tr>
+<tr>
+<td>Host identity</td>
+<td>An invite link also carries the public half of a key only the host has (<code>h=…</code>). Everyone who has a link can decrypt joins made with it, so without this another holder could answer in the host's place, collect a password proof to guess offline, or take a resume token. Clients ignore any answer the host's key did not certify. <code>setu share</code> makes a key per share; the service keeps one in its owner-only directory (<code>host.key</code>), which rotating links does not change. Links made by a setu from before this carry no key and still work, without the check: hand out new ones (<code>setu service link NAME</code>) to get it.</td>
 </tr>
 <tr>
 <td>Password</td>
-<td>A second factor. The host sends a salt, a PBKDF2-SHA256 work factor (200,000 iterations; clients refuse less than 100,000) and a fresh nonce; the client answers with an HMAC bound to both certificates. The password never crosses the wire and a proof cannot be replayed. 5 failures lock the share for 10 minutes; 20 disable the invite.</td>
+<td>A second factor. The host sends a salt, a PBKDF2-SHA256 work factor (200,000 iterations; clients refuse less than 100,000) and a fresh nonce; the client answers with an HMAC bound to both certificates. The password never crosses the wire and a proof cannot be replayed. Whoever receives a proof could guess against it, so clients make one only for the host the link names. 5 failures lock the share for 10 minutes; 20 disable the invite.</td>
 </tr>
 <tr>
 <td>Roles</td>
@@ -138,7 +142,7 @@ an SSH private key.</p>
 </tr>
 <tr>
 <td>Admission</td>
-<td><code>--max-clients</code>, <code>--once</code>, <code>--expire</code>, <code>--approve</code>. Handshakes must finish within 2 minutes, and at most 3 can be pending.</td>
+<td><code>--max-clients</code>, <code>--once</code>, <code>--expire</code>, <code>--approve</code>, all checked again at the moment a client is let in. Handshakes must finish within 2 minutes, and at most 3 can be pending.</td>
 </tr>
 <tr>
 <td>Reconnects</td>
@@ -190,7 +194,7 @@ an SSH private key.</p>
 </tr>
 <tr>
 <td>Dashboard</td>
-<td><code>setu dashboard</code> listens on a loopback address only, and only while it runs. Its link carries a one-time 256-bit token in the fragment, traded for an <code>HttpOnly</code>, <code>SameSite=Strict</code> session cookie; every change needs a CSRF token and a same-origin JSON request, requests naming any other host are refused (DNS rebinding), and the page has a strict CSP and cannot be framed. It never shows links, keys or verifiers. The service and background shares answer it over a control socket in their owner-only directories. See <a href="dashboard.html">Dashboard</a>.</td>
+<td><code>setu dashboard</code> listens on a loopback address only, and only while it runs. Its link carries a one-time 256-bit token in the fragment, traded for an <code>HttpOnly</code>, <code>SameSite=Strict</code> session cookie; the cookie alone opens nothing (every request also needs a secret the page keeps), changes must be same-origin JSON requests, requests naming any other host are refused (DNS rebinding), and the page has a strict CSP and cannot be framed. It never shows links, keys or verifiers. The service and background shares answer it over a control socket in their owner-only directories. See <a href="dashboard.html">Dashboard</a>.</td>
 </tr>
 <tr>
 <td>Managed policy</td>
@@ -211,6 +215,9 @@ client, as with ssh. Join only hosts you trust.</li>
 <li><strong>Metadata.</strong> Relays and STUN servers learn your IP address and when you
 connect. The host learns your network address and, unless you use
 <code>--anonymous</code>, your device details.</li>
+<li><strong>TURN credentials are shared with whoever holds the link.</strong> A joiner needs
+them to connect at all, so the host sends them (encrypted) before the login.
+Use credentials that are short-lived and only good for that relay.</li>
 <li><strong>Availability.</strong> Relays can drop messages. That causes a failed connection,
 never a compromise. Use <code>--relay</code> to pick relays, or <code>--manual</code> to use none.</li>
 <li><strong>The audit log is evidence, not prevention.</strong> Commands are rebuilt from

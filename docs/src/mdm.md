@@ -29,7 +29,7 @@ The first source found wins. All of them are writable only by administrators.
 | OS | Source | Deploy with |
 | --- | --- | --- |
 | Windows | registry `HKLM\SOFTWARE\Policies\setu` | the ADMX template (Group Policy, Intune, VaanarSena) or the `.reg` file |
-| Windows | `%ProgramData%\setu\policy.json`, owned by Administrators or SYSTEM | a script |
+| Windows | `%ProgramData%\setu\policy.json`, owned by Administrators or SYSTEM, and neither the file nor its folder changeable by other users | a script |
 | macOS | managed preferences for `io.github.dmdhrumilmistry.setu` | the `.mobileconfig` profile, installed at **device** level |
 | macOS | `/Library/Application Support/setu/policy.json`, root-owned | a script |
 | Linux | `/etc/setu/policy.json`, root-owned, not group or world writable | `install-policy.sh`, Ansible, Puppet, ... |
@@ -65,13 +65,13 @@ Every setting is optional; without a policy setu behaves as unmanaged.
 | `AllowedCommands` | list | Only these programs may be shared. A bare name (`claude`) matches the program name on any OS; an absolute path matches exactly. Remote desktop counts as `@desktop`, so a list without it also refuses `setu desktop`. |
 | `AllowedRelays` | list | Only these relays may be used; they also become the default. |
 | `AllowedWebURLs` | list | Invite links may only point at these web client URLs. |
-| `AuditEndpoint` | string | Force audit logging on, to this OTLP/HTTP collector. Users cannot turn it off, reduce it or redirect it. |
-| `AuditHeaders` | map | Headers for the collector, such as `Authorization`. |
+| `AuditEndpoint` | string | Force audit logging on, to this OTLP/HTTP collector. Users cannot turn it off, reduce it, redirect it or add redaction patterns of their own. |
+| `AuditHeaders` | map | Headers for the collector, such as `Authorization`. Every user of the computer can read the policy, so use a token that can only write records. |
 | `AuditCAFile`, `AuditCertFile`, `AuditKeyFile` | path | Pin the collector's CA; mutual TLS. |
 | `AuditRequired` | bool | Fail closed: nothing is shared unless the collector accepts a test record. |
 | `AuditInput` | `lines` or `off` | Record commands, or connections only. |
 | `AuditInsecure` | bool | Allow plain `http://` to a remote collector. |
-| `AuditRedact` | list | Extra regular expressions to redact. |
+| `AuditRedact` | list | Extra regular expressions to redact. With `AuditEndpoint`, only these and the built-in ones apply. |
 | `ResourceAttributes` | map | Added to every audit record (for example `device.asset_tag`). |
 
 Durations are written like `30m`, `8h` or `720h`, or as a number of seconds.

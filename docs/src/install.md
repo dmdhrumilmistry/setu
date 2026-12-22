@@ -19,8 +19,8 @@ irm https://raw.githubusercontent.com/dmdhrumilmistry/setu/main/install.ps1 | ie
 ```
 
 The installer picks the right release for your system, checks it against the
-release's `SHA256SUMS` and, where OpenSSL 3 is available, the signature of that
-file, makes sure it runs, and installs it without administrator rights: to
+release's `SHA256SUMS` and, where OpenSSL 3 is available (on Windows, the one in
+Git for Windows counts), the signature of that file, makes sure it runs, and installs it without administrator rights: to
 `~/.local/bin` (or `/usr/local/bin` when run as root) on Linux and macOS, and
 to `%LOCALAPPDATA%\Programs\setu` on Windows, which it adds to your `PATH`.
 Because the binary stays writable by you, setu keeps itself up to date (see
@@ -33,7 +33,8 @@ Because the binary stays writable by you, setu keeps itself up to date (see
 | `SETU_VERSION` | Install this release (for example `v0.1.0`) instead of the latest. |
 | `SETU_INSTALL_DIR` | Install into this directory. |
 | `SETU_BASE_URL` | Download from a release mirror with GitHub's layout. |
-| `SETU_REQUIRE_SIGNATURE=1` | (install.sh) Fail instead of warning when the signature cannot be checked. |
+| `SETU_REQUIRE_SIGNATURE=1` | Fail instead of warning when there is no OpenSSL 3 to check the signature with. |
+| `SETU_ALLOW_UNSIGNED=1` | Install a release that has no signature file, from an unsigned mirror of your own. Without it, a missing signature stops the installation. |
 
 ## With Go
 

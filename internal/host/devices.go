@@ -84,18 +84,16 @@ func (s *Session) knownDevice(fp, binding string) bool {
 	return fp != "" && s.devices != nil && s.devices.Known(fp, binding)
 }
 
-// dropRevoked disconnects clients whose device is no longer known, on hosts
-// that admit only known devices: removing a device takes effect at once,
-// not only at its next join.
+// dropRevoked disconnects clients whose device was removed from the host:
+// removing a device takes effect at once, not only at its next join. On a
+// host with a password that covers the devices it had remembered; a client
+// it never remembered (no device key) got in with the password alone.
 func (s *Session) dropRevoked() {
-	if !s.cfg.RequireDevice {
-		return
-	}
 	for _, p := range s.readyPeers(false) {
 		p.mu.Lock()
-		fp := p.deviceFP
+		fp, remembered := p.deviceFP, p.remembered
 		p.mu.Unlock()
-		if !s.knownDevice(fp, p.binding()) {
+		if (remembered || s.cfg.RequireDevice) && !s.knownDevice(fp, p.binding()) {
 			s.revokeTicket(p)
 			p.close("device removed from the host")
 		}

@@ -33,12 +33,13 @@ import (
 
 // Operations.
 const (
-	OpStatus        = "status"         // every share's host.Status
-	OpDisconnect    = "disconnect"     // one client (Client)
-	OpDisconnectAll = "disconnect_all" // every client of the share
-	OpPause         = "pause"          // stop (On) or resume admitting new clients
-	OpTerminate     = "terminate"      // end the share; the service restarts a profile
-	OpEnforce       = "enforce"        // apply changed block/allow lists now
+	OpStatus           = "status"            // every share's host.Status
+	OpDisconnect       = "disconnect"        // one client (Client)
+	OpDisconnectAll    = "disconnect_all"    // every client of the share
+	OpDisconnectPerson = "disconnect_person" // everyone using a personal key (Person)
+	OpPause            = "pause"             // stop (On) or resume admitting new clients
+	OpTerminate        = "terminate"         // end the share; the service restarts a profile
+	OpEnforce          = "enforce"           // apply changed block/allow lists now
 )
 
 // SocketName is the socket's file name in a state directory.
@@ -59,6 +60,7 @@ type Request struct {
 	Op      string `json:"op"`
 	Profile string `json:"profile,omitempty"` // which share, for the service
 	Client  int    `json:"client,omitempty"`
+	Person  string `json:"person,omitempty"`
 	On      bool   `json:"on,omitempty"`
 }
 
@@ -187,7 +189,7 @@ func serve(req Request, h Handler, logf func(string, ...any)) Response {
 		return Response{Shares: h.Shares()}
 	}
 	switch req.Op {
-	case OpDisconnect, OpDisconnectAll, OpPause, OpTerminate, OpEnforce:
+	case OpDisconnect, OpDisconnectAll, OpDisconnectPerson, OpPause, OpTerminate, OpEnforce:
 	default:
 		return Response{Error: fmt.Sprintf("unknown operation %q", req.Op)}
 	}
@@ -214,6 +216,11 @@ func serve(req Request, h Handler, logf func(string, ...any)) Response {
 		return Response{Count: 1}
 	case OpDisconnectAll:
 		return Response{Count: s.DisconnectAll(reason)}
+	case OpDisconnectPerson:
+		if req.Person == "" {
+			return Response{Error: "no person given"}
+		}
+		return Response{Count: s.DisconnectPerson(req.Person, reason)}
 	case OpPause:
 		s.Pause(req.On)
 	case OpTerminate:

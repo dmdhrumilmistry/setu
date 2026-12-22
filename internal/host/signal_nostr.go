@@ -21,6 +21,7 @@ const (
 
 type roomRole struct {
 	room *secure.Room
+	sig  []byte // the host key's signature over our publishing key (nil: no host key)
 	role string
 	name string // personal key name; empty for the shared links
 }
@@ -61,7 +62,11 @@ func (s *Session) serveNostr(ctx context.Context) error {
 		if _, dup := ns.rooms[r.ID]; dup {
 			return errors.New("the same invite key is configured twice")
 		}
-		ns.rooms[r.ID] = roomRole{room: r, role: role, name: name}
+		sig, err := s.cfg.HostKey.Certify(r.ID, kp.Pub)
+		if err != nil {
+			return err
+		}
+		ns.rooms[r.ID] = roomRole{room: r, sig: sig, role: role, name: name}
 		return nil
 	}
 	if err := add(s.cfg.ControlSecret, proto.RoleControl, ""); err != nil {
@@ -87,7 +92,7 @@ func (s *Session) serveNostr(ctx context.Context) error {
 		Kinds: []int{nostr.KindSignal},
 		P:     ids,
 		Since: time.Now().Add(-maxClockSkew).Unix(),
-	}, func(ev nostr.Event) { go ns.handle(ctx, ev) })
+	}, func(ev nostr.Event) { ns.handle(ctx, ev) })
 
 	wctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	err = ns.pool.WaitConnected(wctx, 1)
@@ -116,6 +121,9 @@ func (s *Session) serveNostr(ctx context.Context) error {
 	}
 }
 
+// handle runs on the relay's read loop, so a relay that floods the room
+// only slows itself down. The slow part of answering a join request runs in
+// its own goroutine, after onHello's rate limit.
 func (ns *nostrSignaler) handle(ctx context.Context, ev nostr.Event) {
 	rr, ok := ns.rooms[ev.TagValue("p")]
 	if !ok || ev.Kind != nostr.KindSignal {
@@ -126,7 +134,7 @@ func (ns *nostrSignaler) handle(ctx context.Context, ev nostr.Event) {
 		return // not for us / tampered: ignore silently
 	}
 	var m proto.Signal
-	if json.Unmarshal(pt, &m) != nil || m.SID == "" || len(m.SID) > 64 || len(m.Resume) > 64 {
+	if json.Unmarshal(pt, &m) != nil || m.SID == "" || len(m.SID) > 64 || len(m.Resume) > 64 || len(m.Commit) > 64 {
 		return
 	}
 	if d := time.Since(time.Unix(m.TS, 0)); d > maxClockSkew || d < -maxClockSkew {
@@ -155,8 +163,17 @@ func (ns *nostrSignaler) onHello(ctx context.Context, ev nostr.Event, rr roomRol
 	ns.seen[key] = time.Now()
 	ns.lastHello = time.Now()
 	ns.mu.Unlock()
+	go ns.answerHello(ctx, ev, rr, m)
+}
 
+// answerHello creates the peer for a join request and sends it an offer.
+func (ns *nostrSignaler) answerHello(ctx context.Context, ev nostr.Event, rr roomRole, m proto.Signal) {
 	p, err := ns.s.newPeer(rr.role, "nostr", rr.name, m.Resume)
+	if err == nil {
+		p.mu.Lock()
+		p.commit = m.Commit
+		p.mu.Unlock()
+	}
 	if err != nil {
 		ns.reply(ev.PubKey, rr, proto.Signal{Type: proto.SigReject, SID: m.SID, Reason: err.Error()})
 		who := audit.Client{Role: rr.role, Via: "nostr", KeyName: rr.name}
@@ -197,7 +214,7 @@ func (ns *nostrSignaler) onAnswer(ev nostr.Event, m proto.Signal) {
 }
 
 func (ns *nostrSignaler) reply(to string, rr roomRole, m proto.Signal) {
-	m.TS = time.Now().Unix()
+	m.TS, m.HostSig = time.Now().Unix(), rr.sig
 	pt, err := json.Marshal(m)
 	if err != nil {
 		return

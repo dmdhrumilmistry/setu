@@ -112,3 +112,32 @@ func TestResumeID(t *testing.T) {
 		t.Fatal("ResumeHash ignores the token")
 	}
 }
+
+func TestFingerprintConflict(t *testing.T) {
+	const a, b = "a=fingerprint:sha-256 AA:BB\r\n", "a=fingerprint:sha-256 CC:DD\r\n"
+	if fp, err := Fingerprint("v=0\r\n" + a + "m=x\r\n" + a); err != nil || fp != "sha-256 AA:BB" {
+		t.Errorf("repeated fingerprint: %q, %v", fp, err)
+	}
+	if _, err := Fingerprint("v=0\r\n" + a + "m=x\r\n" + b); err == nil {
+		t.Error("two different fingerprints accepted")
+	}
+}
+
+func TestFingerprintCommit(t *testing.T) {
+	// web/test/crypto.test.mjs has the same vector.
+	c := CommitFingerprint("sha-256 AA:BB:CC")
+	if want := "p7MyZLGLMo3dS1-E2QY-jEWFFygBhQPvg7GO8Qg1Nr0"; c != want {
+		t.Errorf("commitment %s, want %s", c, want)
+	}
+	if !VerifyFingerprintCommit(c, "sha-256 AA:BB:CC") || VerifyFingerprintCommit(c, "sha-256 AA:BB:CD") || VerifyFingerprintCommit("", "sha-256 AA:BB:CC") {
+		t.Error("VerifyFingerprintCommit")
+	}
+}
+
+func TestPasswordKeyBounds(t *testing.T) {
+	for _, n := range []int{MinPBKDF2Iterations - 1, MaxPBKDF2Iterations + 1} {
+		if _, err := PasswordKey("x", []byte("saltsaltsaltsalt"), n); err == nil {
+			t.Errorf("%d iterations accepted", n)
+		}
+	}
+}

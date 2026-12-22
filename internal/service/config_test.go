@@ -155,12 +155,12 @@ func TestPersonalKeys(t *testing.T) {
 	if err := p.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	links := p.Links()
+	links := p.Links("")
 	if len(links) != 2 || links[0].Person != "alice" || links[1].Person != "bob" || links[1].Role != proto.RoleView {
 		t.Fatalf("links %+v", links)
 	}
 
-	cfg, err := hostConfig("x", p, nil)
+	cfg, err := hostConfig("x", p, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

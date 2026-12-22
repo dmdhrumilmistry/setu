@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../js/crypto.mjs';
+import * as N from '../js/nostr.mjs';
 
 const secret = C.b64urlEncode(Uint8Array.from({ length: 32 }, (_, i) => i));
 const FPA = 'sha-256 AA:BB:CC';
@@ -46,9 +47,47 @@ test('code round trip', async () => {
   assert.deepEqual(await C.decodeCode(await C.encodeCode(obj)), obj);
 });
 
+// The host key with private key 7, and its signature for room "room" and
+// publishing key "event-key", made by Go (internal/nostr HostKey.Certify).
+const goHost = {
+  pub: 'XL3wZG5dtOqjmPNl8up6Dj1Bm34DMOOc6Svd7crE-bw',
+  sig: 'skKKuxau1rs8xSh3GerKm762MF6OTRxDiqHwVSUpaXte0tvsJkuljr0DW4GI2hKAnJG7srzVDIeiYOw8cvGdhQ==',
+};
+
+test('host key signature from Go verifies, and only for its room and key', async () => {
+  assert.equal(await N.verifyHost(goHost.pub, 'room', 'event-key', goHost.sig), true);
+  assert.equal(await N.verifyHost(goHost.pub, 'room2', 'event-key', goHost.sig), false);
+  assert.equal(await N.verifyHost(goHost.pub, 'room', 'attacker-key', goHost.sig), false);
+  assert.equal(await N.verifyHost(goHost.pub, 'room', 'event-key', undefined), false);
+  const other = Uint8Array.from(C.unhex(N.generateKey().pub));
+  assert.equal(await N.verifyHost(C.b64urlEncode(other), 'room', 'event-key', goHost.sig), false);
+});
+
+test('certificate commitment matches Go', async () => {
+  assert.equal(await C.commitFingerprint(FPA), 'p7MyZLGLMo3dS1-E2QY-jEWFFygBhQPvg7GO8Qg1Nr0');
+});
+
+test('an SDP with two different fingerprints is refused', () => {
+  const fp = (x) => `a=fingerprint:sha-256 ${x}\r\n`;
+  assert.equal(C.fingerprint('v=0\r\n' + fp('aa:bb') + fp('AA:BB')), 'sha-256 AA:BB');
+  assert.throws(() => C.fingerprint('v=0\r\n' + fp('AA:BB') + fp('CC:DD')));
+});
+
+test('events a relay was not asked for are ignored', () => {
+  const f = { kinds: [N.KIND_SIGNAL], '#p': ['me'], since: 100 };
+  const ev = { kind: N.KIND_SIGNAL, created_at: 100, tags: [['p', 'me']] };
+  assert.equal(N.matches(f, ev), true);
+  assert.equal(N.matches(f, { ...ev, kind: 1 }), false);
+  assert.equal(N.matches(f, { ...ev, created_at: 99 }), false);
+  assert.equal(N.matches(f, { ...ev, tags: [['p', 'you']] }), false);
+  assert.equal(N.matches(f, { ...ev, tags: null }), false);
+});
+
 test('parseInvite', () => {
-  assert.deepEqual(C.parseInvite('https://x/#k=abc&r=wss%3A%2F%2Fa%2Cwss%3A%2F%2Fb'), { secret: 'abc', offer: '', pairing: '', relays: ['wss://a', 'wss://b'] });
+  assert.deepEqual(C.parseInvite('https://x/#k=abc&r=wss%3A%2F%2Fa%2Cwss%3A%2F%2Fb'), { secret: 'abc', offer: '', pairing: '', host: '', relays: ['wss://a', 'wss://b'] });
   assert.equal(C.parseInvite('https://x/#k=abc&p=7K2M-QX9D-4HRT').pairing, '7K2M-QX9D-4HRT'); // link.Build's p=
+  assert.equal(C.parseInvite(`https://x/#k=abc&h=${goHost.pub}`).host, goHost.pub);
+  assert.throws(() => C.parseInvite('https://x/#k=abc&h=short')); // never fall back to "no host key"
   assert.deepEqual(C.parseInvite('CODE'), { offer: 'CODE' });
   assert.throws(() => C.parseInvite('https://x/#z=1'));
 });

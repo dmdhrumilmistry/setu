@@ -4,8 +4,8 @@
 // never send to the web server, so the static page host (e.g. GitHub Pages)
 // never sees secrets.
 //
-//	https://<pages>/#k=<secret>[&r=wss://relay1,wss://relay2]   nostr signaling
-//	https://<pages>/#o=<offer code>                              manual signaling
+//	https://<pages>/#k=<secret>[&h=<host key>][&r=wss://relay1,wss://relay2]   nostr signaling
+//	https://<pages>/#o=<offer code>                                             manual signaling
 package link
 
 import (
@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"strings"
 )
@@ -28,6 +29,10 @@ type Invite struct {
 	Secret string   // k=, nostr mode
 	Relays []string // r=, optional relay override
 	Offer  string   // o=, manual mode offer code
+	// Host (h=) is the public half of the host's key (nostr.HostKey):
+	// only answers it certified are accepted. Links made before setu had
+	// host keys have none.
+	Host string
 	// Pairing (p=) is a one-time pairing code carried in the link, so a new
 	// device pairs with one scan. Such a link is itself a short-lived,
 	// single-use secret.
@@ -41,6 +46,9 @@ func Build(base string, inv Invite) string {
 	if inv.Secret != "" {
 		v.Set("k", inv.Secret)
 	}
+	if inv.Host != "" {
+		v.Set("h", inv.Host)
+	}
 	if len(inv.Relays) > 0 {
 		v.Set("r", strings.Join(inv.Relays, ","))
 	}
@@ -50,7 +58,7 @@ func Build(base string, inv Invite) string {
 	if inv.Pairing != "" {
 		v.Set("p", inv.Pairing)
 	}
-	frag := encodeOrdered(v, "k", "r", "o", "p")
+	frag := encodeOrdered(v, "k", "h", "r", "o", "p")
 	if base == "" {
 		return frag
 	}
@@ -83,7 +91,7 @@ func Parse(s string) (Invite, error) {
 	if err != nil {
 		return Invite{}, fmt.Errorf("invalid invite fragment: %w", err)
 	}
-	inv := Invite{Secret: v.Get("k"), Offer: v.Get("o"), Pairing: v.Get("p")}
+	inv := Invite{Secret: v.Get("k"), Offer: v.Get("o"), Pairing: v.Get("p"), Host: v.Get("h")}
 	if r := v.Get("r"); r != "" {
 		for _, u := range strings.Split(r, ",") {
 			if u = strings.TrimSpace(u); u != "" {
@@ -95,6 +103,29 @@ func Parse(s string) (Invite, error) {
 		return Invite{}, errors.New("invite has neither k= (secret) nor o= (offer code)")
 	}
 	return inv, nil
+}
+
+// CheckRelay reports whether a relay named by an invite may be used. Whoever
+// made the link chose it, so it must not become a way to have this device
+// open connections of their choosing: only wss:// is accepted. Signaling is
+// end-to-end encrypted, but TLS to the relay is also what keeps the network
+// from seeing whose events the client fetches. Plain ws:// is accepted on
+// this device's loopback only (a relay for development, or the tests').
+func CheckRelay(r string) error {
+	u, err := url.Parse(r)
+	if err != nil || u.Host == "" || u.User != nil {
+		return fmt.Errorf("relay %q is not a relay address", r)
+	}
+	switch u.Scheme {
+	case "wss":
+		return nil
+	case "ws":
+		h := u.Hostname()
+		if ip := net.ParseIP(h); h == "localhost" || (ip != nil && ip.IsLoopback()) {
+			return nil
+		}
+	}
+	return fmt.Errorf("relay %q is not a wss:// address", r)
 }
 
 // maxCodeSize bounds decompressed codes so a pasted blob cannot exhaust memory.

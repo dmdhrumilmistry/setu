@@ -91,8 +91,8 @@ nothing installed.</p>
 <pre><code class="language-powershell">irm https://raw.githubusercontent.com/dmdhrumilmistry/setu/main/install.ps1 | iex
 </code></pre>
 <p>The installer picks the right release for your system, checks it against the
-release's <code>SHA256SUMS</code> and, where OpenSSL 3 is available, the signature of that
-file, makes sure it runs, and installs it without administrator rights: to
+release's <code>SHA256SUMS</code> and, where OpenSSL 3 is available (on Windows, the one in
+Git for Windows counts), the signature of that file, makes sure it runs, and installs it without administrator rights: to
 <code>~/.local/bin</code> (or <code>/usr/local/bin</code> when run as root) on Linux and macOS, and
 to <code>%LOCALAPPDATA%\Programs\setu</code> on Windows, which it adds to your <code>PATH</code>.
 Because the binary stays writable by you, setu keeps itself up to date (see
@@ -121,7 +121,11 @@ Because the binary stays writable by you, setu keeps itself up to date (see
 </tr>
 <tr>
 <td><code>SETU_REQUIRE_SIGNATURE=1</code></td>
-<td>(install.sh) Fail instead of warning when the signature cannot be checked.</td>
+<td>Fail instead of warning when there is no OpenSSL 3 to check the signature with.</td>
+</tr>
+<tr>
+<td><code>SETU_ALLOW_UNSIGNED=1</code></td>
+<td>Install a release that has no signature file, from an unsigned mirror of your own. Without it, a missing signature stops the installation.</td>
 </tr>
 </tbody>
 </table>

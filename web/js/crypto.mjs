@@ -3,6 +3,7 @@ const te = new TextEncoder();
 const td = new TextDecoder();
 
 export const PBKDF2_MIN_ITER = 100000;
+export const PBKDF2_MAX_ITER = 10000000;
 
 export function b64urlDecode(s) {
   s = s.replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '');
@@ -87,14 +88,27 @@ export async function open(room, sealed, aad) {
 }
 
 export function fingerprint(sdp) {
+  let found = '';
   for (const raw of sdp.split('\n')) {
     const line = raw.trim();
     if (!line.startsWith('a=fingerprint:')) continue;
     const parts = line.slice('a=fingerprint:'.length).trim().split(/\s+/);
     if (parts.length !== 2) continue;
-    return parts[0].toLowerCase() + ' ' + parts[1].toUpperCase();
+    const fp = parts[0].toLowerCase() + ' ' + parts[1].toUpperCase();
+    // Proofs and the verification code must cover the certificate in use.
+    if (found && found !== fp) throw new Error('conflicting DTLS fingerprints in SDP');
+    found = fp;
   }
-  throw new Error('no DTLS fingerprint in SDP');
+  if (!found) throw new Error('no DTLS fingerprint in SDP');
+  return found;
+}
+
+// commitFingerprint commits to a DTLS fingerprint without revealing it. The
+// join request carries it, before this page sees the host's certificate, so
+// nobody in the middle can pick a certificate afterwards that makes both
+// sides show the same six digits (secure.CommitFingerprint).
+export async function commitFingerprint(fp) {
+  return b64urlEncode(await sha256(utf8(`setu/v1/commit\n${fp}`)));
 }
 
 const sortPair = (a, b) => (a < b ? [a, b] : [b, a]);
@@ -109,6 +123,7 @@ export async function sas(fpA, fpB) {
 
 export async function passwordKey(password, salt, iterations) {
   if (iterations < PBKDF2_MIN_ITER) throw new Error('host requested a weak password work factor');
+  if (iterations > PBKDF2_MAX_ITER) throw new Error('host requested an unreasonable password work factor');
   const k = await crypto.subtle.importKey('raw', utf8(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, k, 256);
   return new Uint8Array(bits);
@@ -145,9 +160,10 @@ export function parseInvite(s) {
   if (i >= 0) frag = s.slice(i + 1);
   else if (!s.includes('=')) return { offer: s };
   const p = new URLSearchParams(frag);
-  const inv = { secret: p.get('k') || '', offer: p.get('o') || '', pairing: p.get('p') || '', relays: [] };
+  const inv = { secret: p.get('k') || '', offer: p.get('o') || '', pairing: p.get('p') || '', host: p.get('h') || '', relays: [] };
   const r = p.get('r');
   if (r) inv.relays = r.split(',').map((x) => x.trim()).filter(Boolean);
+  if (inv.host && !/^[A-Za-z0-9_-]{43}$/.test(inv.host)) throw new Error("the invite's host key is damaged");
   if (!inv.secret && !inv.offer) throw new Error('invite has neither k= nor o=');
   return inv;
 }

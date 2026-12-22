@@ -2,6 +2,8 @@ package service
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +52,21 @@ type Device struct {
 	How      string    `json:"how"` // HowPairing, HowPassword or HowManual
 	Added    time.Time `json:"added"`
 	LastSeen time.Time `json:"last_seen,omitzero"`
+	// Password names the password a HowPassword device proved
+	// (passwordID), so it stops counting once the password is changed. The
+	// running host may still be admitting people with the old one at that
+	// moment, so forgetting the devices then is not enough.
+	Password string `json:"password,omitempty"`
+}
+
+// passwordID names a password verifier without revealing anything about the
+// password: its salt is random and fresh for every password that is set.
+func passwordID(v *secure.PasswordVerifier) string {
+	if v == nil {
+		return ""
+	}
+	h := sha256.Sum256(append([]byte("setu/v1/password-id\n"), v.Salt...))
+	return hex.EncodeToString(h[:8])
 }
 
 // How a device became known.
@@ -229,6 +246,57 @@ type deviceStore struct {
 	now          func() time.Time
 	pol          *policy.Policy // MaxPairingTime, MaxDevicesPerProfile
 	idle         time.Duration  // forget devices unused for this long (0 = never)
+	password     string         // passwordID of the profile's password ("" = none)
+}
+
+// current reports whether what dev proved to become known still counts.
+// Devices remembered before the id was recorded have none.
+func (d *deviceStore) current(dev *Device) bool {
+	return dev.How != HowPassword || d.password == "" || dev.Password == "" || dev.Password == d.password
+}
+
+// prune removes devices that proved a password the profile no longer has.
+func (d *deviceStore) prune() {
+	st, err := LoadDevices(d.dir)
+	if err != nil || st.Profiles[d.profile] == nil {
+		return // reported when the devices are used
+	}
+	old := func(pd *ProfileDevices) (fps []string) {
+		for fp, dev := range pd.Devices {
+			if !d.current(dev) {
+				fps = append(fps, fp)
+			}
+		}
+		return fps
+	}
+	if len(old(st.Profiles[d.profile])) == 0 {
+		return
+	}
+	if err := UpdateDevices(d.dir, func(st *DeviceState) error {
+		pd := st.Profile(d.profile)
+		for _, fp := range old(pd) {
+			delete(pd.Devices, fp)
+		}
+		return nil
+	}); err != nil {
+		d.logf("devices: %v", err)
+	}
+}
+
+// admitted reports whether fp is within the managed policy's limit on
+// devices: when the limit was lowered below the number already known, the
+// ones added first stay.
+func (d *deviceStore) admitted(pd *ProfileDevices, fp string) bool {
+	if d.pol == nil || d.pol.MaxDevicesPerProfile <= 0 {
+		return true
+	}
+	before := 0
+	for x, dev := range pd.Devices {
+		if c := dev.Added.Compare(pd.Devices[fp].Added); c < 0 || (c == 0 && x < fp) {
+			before++
+		}
+	}
+	return before < d.pol.MaxDevicesPerProfile
 }
 
 func (d *deviceStore) Known(fp, binding string) bool {
@@ -238,7 +306,11 @@ func (d *deviceStore) Known(fp, binding string) bool {
 		return false
 	}
 	dev := st.Profiles[d.profile]
-	if dev == nil || dev.Devices[fp] == nil || dev.Devices[fp].Binding != binding {
+	if dev == nil || dev.Devices[fp] == nil || dev.Devices[fp].Binding != binding || !d.current(dev.Devices[fp]) {
+		return false
+	}
+	if !d.admitted(dev, fp) {
+		d.logf("refusing device %s: the managed policy allows %d device(s) per profile (MaxDevicesPerProfile)", fp, d.pol.MaxDevicesPerProfile)
 		return false
 	}
 	if d.stale(dev.Devices[fp]) {
@@ -326,5 +398,9 @@ func (d *deviceStore) device(binding, how string, c audit.Client) *Device {
 	if len(name) > 64 {
 		name = name[:64]
 	}
-	return &Device{Name: strings.TrimSpace(string(name)), Binding: binding, How: how, Added: now, LastSeen: now}
+	dev := &Device{Name: strings.TrimSpace(string(name)), Binding: binding, How: how, Added: now, LastSeen: now}
+	if how == HowPassword {
+		dev.Password = d.password
+	}
+	return dev
 }

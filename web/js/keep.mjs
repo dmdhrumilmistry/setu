@@ -3,7 +3,7 @@
 // was already removed from the address bar, so without this the session
 // would be gone.
 //
-// What is kept: the invite (secret and relays) and the current resume
+// What is kept: the invite (secret, host key and relays) and the current resume
 // token, in sessionStorage. That storage belongs to this one tab: other tabs
 // cannot read it, and the browser deletes it when the tab is closed. Entries
 // also expire after KEEP_TTL without the page being active (the host forgets
@@ -31,6 +31,7 @@ export function setKeepEnabled(on) {
 export function keepSession(inv, token) {
   if (!keepEnabled() || !inv || !inv.secret || !token) return;
   const frag = new URLSearchParams({ k: inv.secret });
+  if (inv.host) frag.set('h', inv.host);
   if (inv.relays.length) frag.set('r', inv.relays.join(','));
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ v: 1, inv: frag.toString(), token: b64Encode(token), at: Date.now() }));

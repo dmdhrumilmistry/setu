@@ -82,10 +82,10 @@ try {
   const page = await ctx.newPage();
   // Keep a handle on the page's peer connections, to cut one below.
   await page.addInitScript(() => {
-    const Orig = window.RTCPeerConnection;
     window.__pcs = [];
-    window.RTCPeerConnection = function (...a) { const pc = new Orig(...a); window.__pcs.push(pc); return pc; };
-    window.RTCPeerConnection.prototype = Orig.prototype;
+    window.RTCPeerConnection = class extends window.RTCPeerConnection {
+      constructor(...a) { super(...a); window.__pcs.push(this); }
+    };
   });
   page.on('console', (m) => console.log('page|', m.text()));
   page.on('dialog', (d) => d.accept()); // the "leave this page?" prompt on reload

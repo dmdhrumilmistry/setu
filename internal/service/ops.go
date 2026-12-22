@@ -45,6 +45,17 @@ func RotateKeys(dir string, pol *policy.Policy, name string) error {
 }
 
 func updateProfile(dir string, pol *policy.Policy, name string, fn func(*Profile, time.Time) error) error {
+	// fn only changes the profile it is given, so it can simply run again
+	// when another command saved in between.
+	for range 20 {
+		if err := tryUpdateProfile(dir, pol, name, fn); !errors.Is(err, ErrChanged) {
+			return err
+		}
+	}
+	return ErrChanged
+}
+
+func tryUpdateProfile(dir string, pol *policy.Policy, name string, fn func(*Profile, time.Time) error) error {
 	path := ConfigPath(dir)
 	cfg, err := Load(path)
 	if err != nil {

@@ -255,7 +255,8 @@ this state, so there only pattern redaction applies.</li>
 <li>Known secret formats are redacted: AWS keys, GitHub and Slack tokens,
 Anthropic and OpenAI keys, JWTs, bearer tokens, <code>password=</code>-style
 assignments, credentials in URLs, private keys and setu invite keys. Add your
-own with <code>--audit-redact</code>.</li>
+own with <code>--audit-redact</code>. When a managed policy sets the collector, only the
+policy can add patterns.</li>
 <li><code>--audit-input off</code> records connections only.</li>
 </ul>
 <h2 id="delivery-guarantees">Delivery guarantees</h2>

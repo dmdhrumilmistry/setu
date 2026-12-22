@@ -64,14 +64,19 @@ terminal:
 
 ```
 [setu] client #2 (role=control) wants to join: shared-control-link (client #2 from 203.0.113.7:51234, device Pixel 8 (Android 15, setu-web), device key 3f2a-91c0-77de-0b4e-a1c9, verification code 058 186)
-Allow? [y] once, [a] always for this device, [N] no (60s)
+Allow? Type y (once), a (always for this device) or N, then Enter (60s)
 ```
+
+Type the answer and press Enter. The prompt can appear while you are typing in
+the shared terminal, so a single key never answers it, and what you type in
+the first second still goes to the shared command.
 
 * `y` admits this connection only.
 * `a` admits it **and trusts the device** for the rest of this share: the
   next time that device joins (after a dropped connection, a phone that went
   to sleep, a page reload) it is approved automatically, without a prompt.
-* Anything else, or no answer within 60 seconds, denies it.
+* `n`, Enter alone, Ctrl+C or no answer within 60 seconds denies it. Any other
+  line is ignored and setu asks again.
 
 ### Device keys
 
@@ -206,7 +211,9 @@ setu share --turn turn:turn.example.com:3478 --turn-user alice -- claude
 | `--turn URL` | Add a TURN server for networks that block peer-to-peer traffic. |
 | `--turn-user NAME` | TURN username; the credential comes from `SETU_TURN_PASSWORD`. |
 
-TURN relays see only DTLS-encrypted bytes.
+TURN relays see only DTLS-encrypted bytes. A joiner needs the TURN credential to
+connect, so everyone who has the link can get it, even without the password:
+use one that is short-lived and only good for that relay.
 
 ## Choose relays
 
