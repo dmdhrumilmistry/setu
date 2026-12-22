@@ -27,7 +27,8 @@ packages:
     url: https://github.com/migueldeicaza/SwiftTerm
     # The newest release without a build plugin: Xcode makes a person trust
     # each package plugin, and the app needs none.
-    exactVersion: 1.10.1
+    # 1.10.1, by commit: a tag can be moved.
+    revision: 5c83a9d214e7354697624c11deb4e488bdcfabad
 
 targets:
   Setu:

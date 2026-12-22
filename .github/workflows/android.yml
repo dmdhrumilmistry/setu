@@ -48,15 +48,17 @@ jobs:
   app:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Go core (gomobile)
         run: android/scripts/build-core.sh
       - name: build, unit tests and lint
@@ -69,7 +71,7 @@ jobs:
           node mobile/test/desktop-page.mjs
       - name: keep the debug APK and reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: setu-android-debug
           path: |
@@ -84,11 +86,13 @@ jobs:
     needs: app
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: setu-android-debug
           path: dl
@@ -117,7 +121,7 @@ jobs:
             > "$RUNNER_TEMP/desk.log" 2>&1 &
           for i in $(seq 1 30); do [ -s "$RUNNER_TEMP/desk-link" ] && break; sleep 1; done
           test -s "$RUNNER_TEMP/desk-link"
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           arch: x86_64
@@ -130,7 +134,7 @@ jobs:
         run: |
           sed -E 's/(k=)[A-Za-z0-9_-]+/\1<secret>/g' "$RUNNER_TEMP/host.log" | tail -40
           sed -E 's/(k=)[A-Za-z0-9_-]+/\1<secret>/g' "$RUNNER_TEMP/desk.log" | tail -40
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: setu-android-emulator
