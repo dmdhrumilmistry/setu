@@ -85,6 +85,8 @@ class MainActivity : FragmentActivity() {
                 Locked(this) { Main(this, shared) }
             }
         }
+        val back = (application as SetuApp).takeInterrupted()
+        if (back != null && intent?.action != Intent.ACTION_SEND) startActivity(TerminalActivity.intent(this, back))
     }
 
     override fun onNewIntent(intent: Intent) {

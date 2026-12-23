@@ -129,6 +129,7 @@ class TerminalActivity : FragmentActivity() {
         if (!::session.isInitialized) return
         started = true
         TerminalVisibility.showing = session.hostId
+        app.prefs.setShowing(session.hostId)
         attach()
     }
 
@@ -136,6 +137,7 @@ class TerminalActivity : FragmentActivity() {
         started = false
         if (::session.isInitialized) {
             TerminalVisibility.showing = null
+            app.prefs.setShowing(null)
             detach()
         }
         super.onStop()
