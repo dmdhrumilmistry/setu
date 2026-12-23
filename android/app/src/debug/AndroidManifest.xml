@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds only: a hook for the emulator test (android/test/emulator.sh).
-     Release builds do not contain it. -->
+     Release builds do not contain it, and the permission lets only adb (or
+     the system) start it, not other apps on the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
             android:name=".DebugOpenActivity"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             android:theme="@style/Theme.Setu" />
     </application>
 </manifest>

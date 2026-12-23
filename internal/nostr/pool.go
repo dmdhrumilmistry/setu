@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,6 +18,33 @@ type Filter struct {
 	P     []string `json:"#p,omitempty"`
 	Since int64    `json:"since,omitempty"`
 }
+
+// match reports whether ev is one the filter asks for. Relays are not
+// trusted to filter: one that sends unrelated events must not reach the
+// handler, or fill the de-duplication map.
+func (f Filter) match(ev Event) bool {
+	if len(f.Kinds) > 0 && !slices.Contains(f.Kinds, ev.Kind) {
+		return false
+	}
+	if f.Since > 0 && ev.CreatedAt < f.Since {
+		return false
+	}
+	if len(f.P) == 0 {
+		return true
+	}
+	for _, t := range ev.Tags {
+		if len(t) >= 2 && t[0] == "p" && slices.Contains(f.P, t[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// maxSeen bounds the event ids remembered for de-duplication. Anyone can
+// publish validly signed events to a room, so the map must not grow with
+// what is sent; forgetting an old id is harmless, since the messages carry
+// their own replay protection.
+const maxSeen = 8192
 
 // Handler receives verified, de-duplicated events.
 type Handler func(Event)
@@ -145,24 +173,44 @@ func (p *Pool) Unsubscribe(id string) {
 }
 
 func (p *Pool) deliver(subID string, ev Event) {
+	p.mu.Lock()
+	s := p.subs[subID]
+	p.mu.Unlock()
+	if s == nil || !s.filter.match(ev) {
+		return
+	}
 	// Verify before de-duplicating so a relay cannot shadow a genuine event
 	// by first sending a forgery with the same id.
 	if err := ev.Verify(); err != nil {
 		return
 	}
 	p.mu.Lock()
-	s := p.subs[subID]
-	if s == nil {
-		p.mu.Unlock()
-		return
-	}
 	if _, dup := p.seen[ev.ID]; dup {
 		p.mu.Unlock()
 		return
 	}
+	if len(p.seen) >= maxSeen {
+		p.dropOldestSeen()
+	}
 	p.seen[ev.ID] = time.Now()
 	p.mu.Unlock()
 	s.handler(ev)
+}
+
+// dropOldestSeen forgets the older half of the seen ids. Called with p.mu
+// held.
+func (p *Pool) dropOldestSeen() {
+	at := make([]time.Time, 0, len(p.seen))
+	for _, t := range p.seen {
+		at = append(at, t)
+	}
+	slices.SortFunc(at, time.Time.Compare)
+	cut := at[len(at)/2]
+	for id, t := range p.seen {
+		if !t.After(cut) {
+			delete(p.seen, id)
+		}
+	}
 }
 
 func (p *Pool) gcSeen() {
@@ -206,7 +254,7 @@ func (r *relay) run() {
 		if time.Since(start) > time.Minute {
 			backoff = time.Second
 		}
-		r.pool.logf("relay %s: %v (retry in %s)", r.url, err, backoff)
+		r.pool.logf("relay %s: %q (retry in %s)", r.url, err.Error(), backoff)
 		select {
 		case <-r.pool.ctx.Done():
 			return
@@ -311,13 +359,13 @@ func (r *relay) handle(data []byte) {
 			_ = json.Unmarshal(msg[2], &ok)
 			_ = json.Unmarshal(msg[3], &reason)
 			if !ok {
-				r.pool.logf("relay %s rejected event: %s", r.url, reason)
+				r.pool.logf("relay %s rejected event: %q", r.url, reason)
 			}
 		}
 	case "NOTICE", "CLOSED":
 		var s string
 		_ = json.Unmarshal(msg[len(msg)-1], &s)
-		r.pool.logf("relay %s %s: %s", r.url, typ, s)
+		r.pool.logf("relay %s %s: %q", r.url, typ, s) // quoted: relay text may hold escape sequences
 	}
 }
 

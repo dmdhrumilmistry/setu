@@ -185,15 +185,27 @@ async function api(method, path, body) {
   const opts = { method, credentials: 'same-origin', headers: {}, cache: 'no-store' };
   if (method !== 'GET') {
     opts.headers['Content-Type'] = 'application/json';
-    if (app.csrf) opts.headers['X-Setu-CSRF'] = app.csrf;
     opts.body = JSON.stringify(body || {});
   }
+  if (app.csrf) opts.headers['X-Setu-CSRF'] = app.csrf;
   const res = await fetch(path, opts);
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401) throw new AuthError(sentence(data.error || 'You are not signed in.'));
   if (!res.ok) throw new Error(sentence(data.error || `The request failed (${res.status}).`));
   return data;
+}
+
+// The page's secret goes with every request. Unlike the cookie, which the
+// browser also sends to other ports of this address, sessionStorage belongs
+// to this dashboard's address and port alone.
+const SECRET_KEY = 'setu-dashboard-secret';
+function keepSecret(v) {
+  app.csrf = v;
+  try {
+    if (v) sessionStorage.setItem(SECRET_KEY, v);
+    else sessionStorage.removeItem(SECRET_KEY);
+  } catch { /* storage off: signed in until the page reloads */ }
 }
 
 // ---------- boot ----------
@@ -210,10 +222,12 @@ async function boot() {
       // Drop the one-time token from the address bar and history first.
       history.replaceState(null, '', '/#/overview');
       const r = await api('POST', '/api/session', { token: m[1] });
-      app.csrf = r.csrf;
+      keepSecret(r.csrf);
     } else {
-      const r = await api('GET', '/api/session');
-      app.csrf = r.csrf;
+      // A reload: this tab kept the secret, and the server says whether the
+      // session still works.
+      try { app.csrf = sessionStorage.getItem(SECRET_KEY); } catch { /* storage off */ }
+      await api('GET', '/api/session');
     }
   } catch (err) {
     gate(err.message);
@@ -1088,7 +1102,7 @@ function gate(msg) {
 
 async function signOut() {
   try { await api('POST', '/api/logout', {}); } catch { /* signed out either way */ }
-  app.csrf = null;
+  keepSecret(null);
   gate('You signed out.');
 }
 

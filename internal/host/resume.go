@@ -41,7 +41,10 @@ type ticket struct {
 	deviceFP string
 	approval string
 	authBy   string // how the client first got in (proto.Auth*)
-	firstID  int    // the client id the ticket was first issued to
+	// remembered: the device was in the host's device store, so removing it
+	// there ends this ticket too.
+	remembered bool
+	firstID    int // the client id the ticket was first issued to
 	// lastInput is the last input of the connection that held the ticket
 	// (unix nanos), so a reconnect does not reset the idle timeout.
 	lastInput int64
@@ -105,7 +108,7 @@ func (s *Session) issueTicket(p *peer, t *ticket, approval string) []byte {
 		if len(s.tickets) >= maxTickets {
 			return nil // resuming is a convenience; never grow without bound
 		}
-		t = &ticket{role: p.role, keyName: p.keyName, deviceFP: p.deviceFP, approval: approval, authBy: p.authBy, firstID: p.id}
+		t = &ticket{role: p.role, keyName: p.keyName, deviceFP: p.deviceFP, approval: approval, authBy: p.authBy, firstID: p.id, remembered: p.remembered}
 	} else {
 		delete(s.tickets, t.id)
 	}
@@ -144,6 +147,24 @@ func (s *Session) revokeTicket(p *peer) {
 		delete(s.tickets, t.id)
 		t.peer, t.expires = nil, time.Time{}
 	}
+}
+
+// revokeDropped deletes the tickets of clients whose connection is gone but
+// who could still resume, where match says so (nil: all of them), and
+// reports how many there were. Disconnecting someone must reach these too:
+// a phone that lost its signal a minute ago is not connected, yet would
+// come back without logging in.
+func (s *Session) revokeDropped(match func(*ticket) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, now := 0, time.Now()
+	for id, t := range s.tickets {
+		if t.peer == nil && t.live(now) && (match == nil || match(t)) {
+			delete(s.tickets, id)
+			n++
+		}
+	}
+	return n
 }
 
 // liveTicketsLocked reports whether any client could still resume.

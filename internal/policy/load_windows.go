@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/dmdhrumilmistry/setu/internal/private"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -20,8 +20,10 @@ import (
 const RegistryKey = `SOFTWARE\Policies\setu`
 
 func filePaths() []string {
-	pd := os.Getenv("ProgramData")
-	if pd == "" {
+	// Asked from Windows, not from the ProgramData variable, which the user
+	// could point elsewhere to make the policy disappear.
+	pd, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil || pd == "" {
 		pd = `C:\ProgramData`
 	}
 	return []string{filepath.Join(pd, "setu", "policy.json")}
@@ -82,12 +84,20 @@ func loadKey(root registry.Key, path, src string) (*Policy, error) {
 func readField(k registry.Key, name string, t reflect.Type) (any, bool, error) {
 	switch t.Kind() {
 	case reflect.Slice:
-		if vals, _, err := k.GetStringsValue(name); err == nil {
+		vals, _, err := k.GetStringsValue(name)
+		if err == nil {
 			return vals, true, nil
 		}
+		if !errors.Is(err, registry.ErrNotExist) {
+			// Ignoring it would drop a restriction the administrator set.
+			return nil, false, fmt.Errorf("want a REG_MULTI_SZ value or a subkey: %w", err)
+		}
 		sub, err := registry.OpenKey(k, name, registry.QUERY_VALUE)
-		if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
 			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
 		}
 		defer sub.Close()
 		m, err := readStringValues(sub)
@@ -105,17 +115,30 @@ func readField(k registry.Key, name string, t reflect.Type) (any, bool, error) {
 		}
 		return out, true, nil
 	case reflect.Map:
+		if _, _, err := k.GetValue(name, nil); !errors.Is(err, registry.ErrNotExist) {
+			return nil, false, errors.New("want a subkey of name = value, not a value")
+		}
 		sub, err := registry.OpenKey(k, name, registry.QUERY_VALUE)
-		if err != nil {
+		if errors.Is(err, registry.ErrNotExist) {
 			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
 		}
 		defer sub.Close()
 		m, err := readStringValues(sub)
 		return m, err == nil, err
 	}
 	_, typ, err := k.GetValue(name, nil)
-	if err != nil {
+	if errors.Is(err, registry.ErrNotExist) {
+		if sub, err := registry.OpenKey(k, name, registry.QUERY_VALUE); err == nil {
+			sub.Close()
+			return nil, false, errors.New("want a value, not a subkey")
+		}
 		return nil, false, nil // not set
+	}
+	if err != nil {
+		return nil, false, err
 	}
 	switch typ {
 	case registry.DWORD, registry.QWORD:
@@ -133,7 +156,13 @@ func readField(k registry.Key, name string, t reflect.Type) (any, bool, error) {
 			return nil, false, err
 		}
 		if t.Kind() == reflect.Bool {
-			return s == "1" || strings.EqualFold(s, "true"), true, nil
+			switch strings.ToLower(s) {
+			case "1", "true":
+				return true, true, nil
+			case "0", "false":
+				return false, true, nil
+			}
+			return nil, false, fmt.Errorf("%q is not a yes or no (use 1 or 0)", s)
 		}
 		return s, true, nil
 	}
@@ -159,9 +188,25 @@ func readStringValues(k registry.Key) (map[string]string, error) {
 	return m, nil
 }
 
-// checkAdminOwned refuses a policy file whose owner is not an administrator
-// account: a user must not be able to plant or edit the policy.
+// checkAdminOwned refuses a policy file that is not owned by an
+// administrator account, or that others can write or replace: a user must
+// not be able to plant or edit the policy.
 func checkAdminOwned(path string) error {
+	if err := checkOwner(path); err != nil {
+		return err
+	}
+	if err := checkOnlyAdminsGrant(path, private.Write); err != nil {
+		return err
+	}
+	// Whoever owns the directory can change its access list at any time.
+	dir := filepath.Dir(path)
+	if err := checkOwner(dir); err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	return checkOnlyAdminsGrant(dir, private.Replace)
+}
+
+func checkOwner(path string) error {
 	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
 		return err
@@ -170,15 +215,23 @@ func checkAdminOwned(path string) error {
 	if err != nil {
 		return err
 	}
-	for _, w := range []windows.WELL_KNOWN_SID_TYPE{windows.WinBuiltinAdministratorsSid, windows.WinLocalSystemSid} {
-		if owner.IsWellKnown(w) {
-			return nil
-		}
+	if !private.IsAdmin(owner) {
+		return fmt.Errorf("owned by %s, not Administrators or SYSTEM", private.Name(owner))
 	}
-	if s := owner.String(); s == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464" { // TrustedInstaller
-		return nil
+	return nil
+}
+
+// checkOnlyAdminsGrant refuses a path whose access control list gives anyone
+// but administrators one of the rights in mask.
+func checkOnlyAdminsGrant(path string, mask windows.ACCESS_MASK) error {
+	sids, err := private.Grants(path, mask)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("owned by %s, not Administrators or SYSTEM", owner.String())
+	if len(sids) > 0 {
+		return fmt.Errorf("%s can be changed by %s, not only by administrators", path, private.Name(sids[0]))
+	}
+	return nil
 }
 
 // isGPMarker reports Group Policy bookkeeping values ("**del.Name",

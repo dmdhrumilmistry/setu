@@ -48,3 +48,33 @@ func TestCodeRoundTrip(t *testing.T) {
 		t.Fatal("garbage accepted")
 	}
 }
+
+func TestCheckRelay(t *testing.T) {
+	for r, ok := range map[string]bool{
+		"wss://relay.example":     true,
+		"wss://relay.example/x":   true,
+		"ws://127.0.0.1:7000":     true,
+		"ws://[::1]:7000":         true,
+		"ws://localhost:7000":     true,
+		"ws://relay.example":      false,
+		"ws://169.254.169.254/":   false,
+		"ws://10.0.0.1":           false,
+		"ws://127.0.0.1.evil.com": false,
+		"http://127.0.0.1":        false,
+		"wss://":                  false,
+		"wss://user@relay":        false,
+		"relay.example":           false,
+	} {
+		if err := CheckRelay(r); (err == nil) != ok {
+			t.Errorf("CheckRelay(%q) = %v, want ok=%v", r, err, ok)
+		}
+	}
+}
+
+func TestHostInLink(t *testing.T) {
+	in := Invite{Secret: "s", Host: "hhh", Relays: []string{"wss://a"}}
+	out, err := Parse(Build(DefaultWebURL, in))
+	if err != nil || out.Host != "hhh" || out.Secret != "s" || len(out.Relays) != 1 {
+		t.Errorf("%+v, %v", out, err)
+	}
+}

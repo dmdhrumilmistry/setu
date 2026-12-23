@@ -106,7 +106,8 @@ Claude Code's own OpenTelemetry export covers those.
 * Known secret formats are redacted: AWS keys, GitHub and Slack tokens,
   Anthropic and OpenAI keys, JWTs, bearer tokens, `password=`-style
   assignments, credentials in URLs, private keys and setu invite keys. Add your
-  own with `--audit-redact`.
+  own with `--audit-redact`. When a managed policy sets the collector, only the
+  policy can add patterns.
 * `--audit-input off` records connections only.
 
 ## Delivery guarantees

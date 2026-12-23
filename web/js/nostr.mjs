@@ -1,6 +1,6 @@
 // Minimal nostr client mirroring internal/nostr (ephemeral signaling only).
 import { schnorr } from '../vendor/noble-secp256k1.mjs';
-import { hex, unhex, sha256, utf8 } from './crypto.mjs';
+import { b64Decode, b64urlDecode, hex, unhex, sha256, utf8 } from './crypto.mjs';
 
 export const KIND_SIGNAL = 21210;
 export const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom'];
@@ -33,6 +33,28 @@ export async function verifyEvent(ev) {
     return false;
   }
 }
+
+// verifyHost reports whether sig (base64) proves that the host whose key is
+// in the invite (h=) publishes with pubkey in the room (mirrors VerifyHost
+// in internal/nostr).
+export async function verifyHost(hostKey, roomId, pubkey, sig) {
+  try {
+    return schnorr.verify(b64Decode(sig), await sha256(utf8(`setu/v1/host\n${roomId}\n${pubkey}`)), b64urlDecode(hostKey));
+  } catch {
+    return false;
+  }
+}
+
+// matches reports whether ev is one the filter asks for: relays are not
+// trusted to filter (mirrors Filter.match in internal/nostr).
+export function matches(filter, ev) {
+  if (filter.kinds && !filter.kinds.includes(ev.kind)) return false;
+  if (filter.since && !(ev.created_at >= filter.since)) return false;
+  const p = filter['#p'];
+  return !p || (Array.isArray(ev.tags) && ev.tags.some((t) => Array.isArray(t) && t[0] === 'p' && p.includes(t[1])));
+}
+
+const MAX_SEEN = 8192; // event ids kept for de-duplication
 
 export class Pool {
   constructor(urls, log = () => {}) {
@@ -82,9 +104,11 @@ export class Pool {
     if (msg[0] === 'EVENT' && msg.length >= 3) {
       const sub = this.subs.get(msg[1]);
       const ev = msg[2];
-      if (!sub || !ev || this.seen.has(ev.id)) return;
+      if (!sub || !ev || !matches(sub.filter, ev) || this.seen.has(ev.id)) return;
       if (!(await verifyEvent(ev))) return; // verify before de-dup
       if (this.seen.has(ev.id)) return;
+      // A Set iterates in insertion order, so the first id is the oldest.
+      if (this.seen.size >= MAX_SEEN) this.seen.delete(this.seen.values().next().value);
       this.seen.add(ev.id);
       sub.handler(ev);
     } else if (msg[0] === 'OK' && msg[2] === false) {

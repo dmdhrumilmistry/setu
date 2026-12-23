@@ -147,3 +147,16 @@ func TestLongDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDisconnectPerson(t *testing.T) {
+	dir := shortTemp(t)
+	startServer(t, dir, &fakeHandler{})
+	ctx := context.Background()
+	if resp, err := Call(ctx, dir, Request{Op: OpDisconnectPerson, Profile: "p", Person: "alice"}); err != nil || resp.Count != 0 {
+		t.Errorf("%+v, %v", resp, err)
+	}
+	// Without a name it must not mean everyone.
+	if _, err := Call(ctx, dir, Request{Op: OpDisconnectPerson, Profile: "p"}); err == nil {
+		t.Error("accepted without a person")
+	}
+}

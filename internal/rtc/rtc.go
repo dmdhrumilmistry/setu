@@ -3,6 +3,10 @@ package rtc
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -43,8 +47,33 @@ func ValidateICE(servers []proto.ICEServer) error {
 	return nil
 }
 
-// NewPeer creates a PeerConnection configured for data channels only.
-func NewPeer(ice []proto.ICEServer) (*webrtc.PeerConnection, error) {
+// NewCertificate makes a DTLS certificate for one connection and returns it
+// with its fingerprint, in secure.Fingerprint's form, so a client can commit
+// to it before signaling starts.
+func NewCertificate() (*webrtc.Certificate, string, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, "", err
+	}
+	cert, err := webrtc.GenerateCertificate(key)
+	if err != nil {
+		return nil, "", err
+	}
+	fps, err := cert.GetFingerprints()
+	if err != nil {
+		return nil, "", err
+	}
+	for _, fp := range fps {
+		if strings.EqualFold(fp.Algorithm, "sha-256") {
+			return cert, "sha-256 " + strings.ToUpper(fp.Value), nil
+		}
+	}
+	return nil, "", errors.New("no SHA-256 fingerprint for the DTLS certificate")
+}
+
+// NewPeer creates a PeerConnection configured for data channels only. certs
+// are the DTLS certificates to use (none: a fresh one).
+func NewPeer(ice []proto.ICEServer, certs ...webrtc.Certificate) (*webrtc.PeerConnection, error) {
 	if err := ValidateICE(ice); err != nil {
 		return nil, err
 	}
@@ -57,7 +86,7 @@ func NewPeer(ice []proto.ICEServer) (*webrtc.PeerConnection, error) {
 	se.LoggerFactory = lf
 	se.SetICETimeouts(10*time.Second, 30*time.Second, 2*time.Second)
 	api := webrtc.NewAPI(webrtc.WithSettingEngine(se))
-	return api.NewPeerConnection(webrtc.Configuration{ICEServers: toPion(ice)})
+	return api.NewPeerConnection(webrtc.Configuration{ICEServers: toPion(ice), Certificates: certs})
 }
 
 // WaitGathered waits for ICE gathering to finish (or the timeout) and returns

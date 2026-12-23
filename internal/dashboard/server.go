@@ -15,8 +15,10 @@
 //     trades it for a session cookie (HttpOnly, SameSite=Strict) and drops
 //     it from the address bar. The token works once, so a link copied from
 //     scrollback or history is useless; repeated wrong tokens shut login off.
-//   - Every change needs the session's CSRF token in a header, a JSON body
-//     and a same-origin Origin, and the page is served with a strict Content
+//   - The cookie alone opens nothing. Browsers send it to every port of the
+//     host, so another local program can receive it; every request also
+//     needs the session's CSRF secret in a header, which only the page has.
+//   - Every change needs a JSON body and a same-origin Origin, and the page is served with a strict Content
 //     Security Policy, no framing, no referrer and no caching.
 //   - It shows no secret: no invite link, key, password verifier, resume
 //     token or pairing code other than one it has just created. Links stay
@@ -92,7 +94,7 @@ type Server struct {
 }
 
 type session struct {
-	csrf    string
+	secret  string // the page's own secret, sent as X-Setu-CSRF
 	created time.Time
 	seen    time.Time
 }
@@ -284,17 +286,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.token = "" // one use
 	id, csrf := randomToken(), randomToken()
 	now := s.opt.now()
-	s.sessions[hashID(id)] = &session{csrf: csrf, created: now, seen: now}
+	s.sessions[hashID(id)] = &session{secret: csrf, created: now, seen: now}
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	s.opt.Logf("dashboard opened in a browser (the link no longer works)")
 	writeJSON(w, map[string]any{"csrf": csrf, "version": s.opt.Version})
 }
 
-// sessionInfo hands a reloaded page its CSRF token again. Another site
-// cannot read it: the response is same-origin only (no CORS).
+// sessionInfo tells a reloaded page whether its session still works. It
+// must not hand out the page's secret: the browser sends the cookie to every
+// port of this address, so another local service could present it here.
 func (s *Server) sessionInfo(w http.ResponseWriter, r *http.Request, sess *session) {
-	writeJSON(w, map[string]any{"csrf": sess.csrf, "version": s.opt.Version})
+	writeJSON(w, map[string]any{"version": s.opt.Version})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, sess *session) {
@@ -310,8 +313,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, sess *session) {
 
 type authedHandler func(http.ResponseWriter, *http.Request, *session)
 
-// authed requires a live session and, for changes, the CSRF header and a
-// same-origin request.
+// authed requires a live session (the cookie and the page's secret) and, for
+// changes, a same-origin request.
+//
+// The cookie alone proves little: cookies are not separated by port, so any
+// other web server on this address that the user visits receives it. The
+// secret lives in the page's sessionStorage, which belongs to this port only.
 func (s *Server) authed(change bool, h authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(cookieName)
@@ -327,8 +334,9 @@ func (s *Server) authed(change bool, h authedHandler) http.HandlerFunc {
 			delete(s.sessions, key)
 			sess = nil
 		}
-		if sess != nil {
-			sess.seen = now
+		signed := sess != nil && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Setu-CSRF")), []byte(sess.secret)) == 1
+		if signed {
+			sess.seen = now // the cookie alone does not keep a session alive
 		}
 		s.mu.Unlock()
 		if sess == nil {
@@ -340,10 +348,14 @@ func (s *Server) authed(change bool, h authedHandler) http.HandlerFunc {
 				writeErr(w, http.StatusForbidden, err)
 				return
 			}
-			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Setu-CSRF")), []byte(sess.csrf)) != 1 {
-				writeErr(w, http.StatusForbidden, errors.New("The request was refused: missing or wrong CSRF token."))
-				return
+		}
+		if !signed {
+			code := http.StatusForbidden
+			if !change {
+				code = http.StatusUnauthorized // the page shows how to sign in again
 			}
+			writeErr(w, code, errors.New("This page is not signed in: open a fresh dashboard link."))
+			return
 		}
 		h(w, r, sess)
 	}

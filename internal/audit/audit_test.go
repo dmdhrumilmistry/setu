@@ -2,8 +2,11 @@ package audit
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -217,5 +220,28 @@ func TestFromEnv(t *testing.T) {
 	ScrubEnv()
 	if v, ok := os.LookupEnv("OTEL_EXPORTER_OTLP_HEADERS"); ok && v != "" {
 		t.Error("ScrubEnv left the headers in the environment")
+	}
+}
+
+// The collector's credentials must not follow a redirect to another address.
+func TestExportDoesNotFollowRedirects(t *testing.T) {
+	var elsewhere atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere.Add(1) }))
+	defer other.Close()
+	for _, code := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		col := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, other.URL+r.URL.Path, code)
+		}))
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		l, err := New(ctx, Config{Endpoint: col.URL, Headers: map[string]string{"Authorization": "Bearer secret"}, Required: true}, Options{Version: "test"})
+		cancel()
+		if err == nil {
+			_ = l.Shutdown(context.Background())
+			t.Errorf("%d: a redirecting collector was accepted", code)
+		}
+		col.Close()
+	}
+	if n := elsewhere.Load(); n != 0 {
+		t.Errorf("%d request(s) followed the redirect", n)
 	}
 }

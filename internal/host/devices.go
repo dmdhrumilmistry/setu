@@ -19,6 +19,8 @@ import (
 // concurrent use.
 type Devices interface {
 	Known(fp, binding string) bool
+	// KnownAny is Known for a device remembered through any invite key.
+	KnownAny(fp string) bool
 	Remember(fp, binding string, c audit.Client) error
 }
 
@@ -49,6 +51,13 @@ func (m *memoryDevices) Known(fp, binding string) bool {
 	defer m.mu.Unlock()
 	b, ok := m.seen[fp]
 	return ok && b == binding
+}
+
+func (m *memoryDevices) KnownAny(fp string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.seen[fp]
+	return ok
 }
 
 func (m *memoryDevices) Remember(fp, binding string, _ audit.Client) error {
@@ -84,18 +93,28 @@ func (s *Session) knownDevice(fp, binding string) bool {
 	return fp != "" && s.devices != nil && s.devices.Known(fp, binding)
 }
 
-// dropRevoked disconnects clients whose device is no longer known, on hosts
-// that admit only known devices: removing a device takes effect at once,
-// not only at its next join.
-func (s *Session) dropRevoked() {
-	if !s.cfg.RequireDevice {
-		return
+// stillKnown reports whether a device that was admitted through binding may
+// stay or come back. Only the last invite key a device joined with is
+// remembered, so on a host with a password, opening a second link must not
+// look like the device was removed: it proved the password for both. On a
+// host that admits only paired devices the pairing is for one invite key.
+func (s *Session) stillKnown(fp, binding string) bool {
+	if s.cfg.RequireDevice {
+		return s.knownDevice(fp, binding)
 	}
+	return fp != "" && s.devices != nil && s.devices.KnownAny(fp)
+}
+
+// dropRevoked disconnects clients whose device was removed from the host:
+// removing a device takes effect at once, not only at its next join. On a
+// host with a password that covers the devices it had remembered; a client
+// it never remembered (no device key) got in with the password alone.
+func (s *Session) dropRevoked() {
 	for _, p := range s.readyPeers(false) {
 		p.mu.Lock()
-		fp := p.deviceFP
+		fp, remembered := p.deviceFP, p.remembered
 		p.mu.Unlock()
-		if !s.knownDevice(fp, p.binding()) {
+		if (remembered || s.cfg.RequireDevice) && !s.stillKnown(fp, p.binding()) {
 			s.revokeTicket(p)
 			p.close("device removed from the host")
 		}

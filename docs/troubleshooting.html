@@ -97,6 +97,12 @@ behind strict NATs or a firewall that blocks UDP. Add a TURN server on the
 host: <code>setu share --turn turn:turn.example.com:3478 --turn-user NAME</code> with
 <code>SETU_TURN_PASSWORD</code> set.</li>
 </ol>
+<h3 id="could-not-prove-it-is-the-host-this-link-names">&quot;could not prove it is the host this link names&quot;</h3>
+<p>The link names the key of one computer (<code>h=…</code>), and something else that knows
+the link answered. Either the host runs setu v0.6.1 or older, which has no such
+key (after a rollback, for example): print the links again there. Or someone
+else who has the link is answering in the host's place: make new links with
+<code>setu service rotate &lt;name&gt;</code>, or start a new share.</p>
 <h3 id="webrtc-connection-failed">&quot;WebRTC connection failed&quot;</h3>
 <p>Same cause as above: no network path. TURN is the fix for strict networks.</p>
 <h3 id="connection-lost-reconnecting">&quot;connection lost; reconnecting…&quot;</h3>
@@ -204,6 +210,7 @@ terminal, and <code>--web-url=</code> prints terminal-only links.</p>
     <ul>
       <li class="l2"><a href="#connecting">Connecting</a></li>
       <li class="l3"><a href="#the-browser-stays-on-connecting-or-the-join-times-out">The browser stays on &#34;connecting&#34; or the join times out</a></li>
+      <li class="l3"><a href="#could-not-prove-it-is-the-host-this-link-names">&#34;could not prove it is the host this link names&#34;</a></li>
       <li class="l3"><a href="#webrtc-connection-failed">&#34;WebRTC connection failed&#34;</a></li>
       <li class="l3"><a href="#connection-lost-reconnecting">&#34;connection lost; reconnecting…&#34;</a></li>
       <li class="l3"><a href="#switching-tabs-or-apps">Switching tabs or apps</a></li>

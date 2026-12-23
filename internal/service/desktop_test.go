@@ -61,7 +61,7 @@ func TestDesktopProfilePolicy(t *testing.T) {
 
 func TestDesktopHostConfig(t *testing.T) {
 	p := desktopProfile(t)
-	cfg, err := hostConfig("desk", p, &policy.Policy{})
+	cfg, err := hostConfig("desk", p, &policy.Policy{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

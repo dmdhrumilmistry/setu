@@ -41,6 +41,10 @@ const (
 	// MinPBKDF2Iterations is the lowest work factor a client accepts, so a
 	// malicious host cannot make password guessing cheap.
 	MinPBKDF2Iterations = 100_000
+
+	// MaxPBKDF2Iterations is the highest work factor a client accepts, so a
+	// malicious host cannot make it compute for hours.
+	MaxPBKDF2Iterations = 10_000_000
 )
 
 // Secret is a 256-bit invite secret. Whoever holds it can ask to join.
@@ -130,9 +134,12 @@ func (r *Room) Open(sealed string, aad []byte) ([]byte, error) {
 	return r.aead.Open(nil, raw[:ns], raw[ns:], aad)
 }
 
-// Fingerprint extracts the first DTLS fingerprint ("sha-256 AB:CD:...") from
-// an SDP blob, normalised so both ends compute identical strings.
+// Fingerprint extracts the DTLS fingerprint ("sha-256 AB:CD:...") from an
+// SDP blob, normalised so both ends compute identical strings. An SDP that
+// names several different ones is refused: proofs and the verification code
+// must cover the certificate the connection really uses.
 func Fingerprint(sdp string) (string, error) {
+	found := ""
 	for _, line := range strings.Split(sdp, "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "a=fingerprint:") {
@@ -142,9 +149,29 @@ func Fingerprint(sdp string) (string, error) {
 		if len(parts) != 2 {
 			continue
 		}
-		return strings.ToLower(parts[0]) + " " + strings.ToUpper(parts[1]), nil
+		fp := strings.ToLower(parts[0]) + " " + strings.ToUpper(parts[1])
+		if found != "" && found != fp {
+			return "", errors.New("conflicting DTLS fingerprints in SDP")
+		}
+		found = fp
 	}
-	return "", errors.New("no DTLS fingerprint in SDP")
+	if found == "" {
+		return "", errors.New("no DTLS fingerprint in SDP")
+	}
+	return found, nil
+}
+
+// CommitFingerprint commits to a DTLS fingerprint without revealing it (the
+// certificate's key is random, so the hash cannot be guessed back). A client
+// sends it before it sees the host's certificate; see SAS for why.
+func CommitFingerprint(fp string) string {
+	h := sha256.Sum256([]byte("setu/v1/commit\n" + fp))
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+// VerifyFingerprintCommit reports whether commit is fp's commitment.
+func VerifyFingerprintCommit(commit, fp string) bool {
+	return hmac.Equal([]byte(commit), []byte(CommitFingerprint(fp)))
 }
 
 func sortedPair(a, b string) (string, string) {
@@ -156,6 +183,12 @@ func sortedPair(a, b string) (string, string) {
 // SAS returns a 6 digit short authentication string ("123 456") derived from
 // both DTLS fingerprints. If the host and the client display the same code,
 // nobody is sitting in the middle of the DTLS session.
+//
+// Six digits are only enough because the client commits to its certificate
+// (CommitFingerprint) before either side shows its own. Someone in the
+// middle would otherwise see both real fingerprints first and try
+// certificates until the codes collide, about a million of them, which takes
+// seconds. With the commitment they get one blind try per join.
 func SAS(fpA, fpB string) string {
 	a, b := sortedPair(fpA, fpB)
 	h := sha256.Sum256([]byte("setu/v1/sas\n" + a + "\n" + b))
@@ -167,6 +200,9 @@ func SAS(fpA, fpB string) string {
 func PasswordKey(password string, salt []byte, iterations int) ([]byte, error) {
 	if iterations < MinPBKDF2Iterations {
 		return nil, fmt.Errorf("pbkdf2 iterations %d below minimum %d", iterations, MinPBKDF2Iterations)
+	}
+	if iterations > MaxPBKDF2Iterations {
+		return nil, fmt.Errorf("pbkdf2 iterations %d above maximum %d", iterations, MaxPBKDF2Iterations)
 	}
 	return pbkdf2.Key(sha256.New, password, salt, iterations, 32)
 }
@@ -194,6 +230,9 @@ func NewPasswordVerifier(password string) (*PasswordVerifier, error) {
 func (v *PasswordVerifier) Validate() error {
 	if v.Iter < MinPBKDF2Iterations {
 		return fmt.Errorf("password verifier: %d iterations below minimum %d", v.Iter, MinPBKDF2Iterations)
+	}
+	if v.Iter > MaxPBKDF2Iterations {
+		return fmt.Errorf("password verifier: %d iterations above maximum %d", v.Iter, MaxPBKDF2Iterations)
 	}
 	if len(v.Salt) < 16 || len(v.Key) != 32 {
 		return errors.New("password verifier: bad salt or key length")

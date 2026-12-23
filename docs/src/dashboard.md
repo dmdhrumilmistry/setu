@@ -44,7 +44,7 @@ event and by name, address or share.
 | --- | --- | --- |
 | Disconnect a client | Live sessions | The client is cut off at once, and its resume token stops working, so it must join and log in again. |
 | Block a client | Live sessions | Adds block rules for its device key, its personal key or its network address, on this profile or every profile, for an hour up to permanently. It is disconnected at once, and with its personal key it can be disconnected from every session too. See [Block and allow lists](#block-and-allow-lists). |
-| Disconnect everyone | Live sessions | Every client of that share is cut off and cannot resume; the command keeps running. |
+| Disconnect everyone | Live sessions | Every client of that share is cut off and cannot resume, including one whose connection had just dropped; the command keeps running. |
 | Pause new joins | Live sessions | The share refuses new clients until you resume it (or it restarts); connected clients stay and dropped ones can still reconnect. |
 | End session | Live sessions | The profile's command is stopped and everyone is disconnected; the service starts a fresh session within seconds. You type the profile's name to confirm. |
 | Stop a background share | Live sessions | Same as `setu stop <id>`: the command ends and its links stop working. |
@@ -118,7 +118,11 @@ you, at this computer, while it runs:
 * **Sessions end.** The session cookie is `HttpOnly` and `SameSite=Strict`, and
   it stops working after 30 minutes without the page open, after 12 hours, when
   you sign out, or when the dashboard stops.
-* **Requests are checked.** Every change must carry the session's CSRF token,
+* **The cookie is not enough.** Browsers send a cookie for `127.0.0.1` to
+  every port, so another local program could see it. Every request must also
+  carry a second secret, which the page keeps for its own tab, so the
+  dashboard works in the tab you opened from the link and nowhere else.
+* **Requests are checked.** Every change must
   be JSON and come from the dashboard's own origin. Requests that name any
   other host are refused, which defeats DNS rebinding. The page has a strict
   Content Security Policy, cannot be framed, sends no referrer and is never

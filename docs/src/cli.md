@@ -2,7 +2,7 @@
 
 ```
 setu share [flags] [--] [command [args...]]   share a command (default: your shell)
-setu join  [flags] <link | code>              join from another terminal
+setu join  [flags] [link | code]              join from another terminal
 setu desktop [flags]                          share this computer's screen, mouse, keyboard and clipboard
 setu ps                                       list background shares
 setu link <id>                                show a background share's links (+ QR)
@@ -36,7 +36,7 @@ setu share [flags] [--] [command [args...]]
 | `--expire DURATION` | `0` (never) | Stop accepting new clients after this long, for example `30m`. |
 | `--idle-timeout DURATION` | `0` (never) | Disconnect a control client after this long without input (typing, mouse, clipboard, uploads), for example `15m`. Watching is not input: view-only clients are never disconnected, and a control client that only watches gets a warning a minute before. |
 | `--max-clients N` | 2 | Maximum concurrent clients. |
-| `--approve` | off | Ask before admitting each client: `y` once, `a` always for that device, `N` no. |
+| `--approve` | off | Ask before admitting each client: type `y` (once), `a` (always for that device) or `N`, then Enter. |
 | `--trust-device FP` | none | Device key fingerprint approved without asking (repeatable or comma separated). With `--approve` and no terminal (`-d`, `--headless`), only these devices may join. |
 
 **Running**
@@ -83,13 +83,17 @@ While attached, type `<Enter> ~ .` on the host to end the share.
 ## setu join
 
 ```
-setu join [flags] <link | k=... | offer code>
+setu join [flags] [link | k=... | offer code]
 ```
+
+The link is a secret, and other users of a computer can see the arguments of
+running commands. Without a link, or with `-`, `setu join` asks for it and does
+not show it; it also reads it from the first line of a pipe.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--timeout DURATION` | `3m` | Give up connecting after this long. |
-| `--relay URL` | from the link | Override the nostr relays. |
+| `--relay URL` | from the link | Override the nostr relays. A link may only name `wss://` relays; this flag accepts others. |
 | `--anonymous` | off | Do not send device details to the host, and use a one-time device key. |
 | `--no-remember` | off | Use a one-time device key kept only in memory, so hosts cannot approve this device automatically next time. |
 | `--verbose` | off | Verbose logging. |

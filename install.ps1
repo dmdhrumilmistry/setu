@@ -6,15 +6,41 @@
 # release's SHA256SUMS, makes sure it runs, installs it to
 # %LOCALAPPDATA%\Programs\setu and adds that folder to your PATH. No
 # administrator rights needed, and setu can update itself later. (setu checks
-# release signatures on every update; Windows PowerShell has no Ed25519 to
-# check this first download's signature, so it relies on the checksum over https.)
+# release signatures on every update. Windows has no Ed25519 of its own, so
+# this first download's signature is checked with OpenSSL 3 where there is one,
+# such as the copy in Git for Windows; otherwise it relies on the checksum
+# over https.)
 #
 # Settings (environment variables): SETU_VERSION (e.g. v0.1.0),
-# SETU_INSTALL_DIR, SETU_BASE_URL (a release mirror with GitHub's layout).
+# SETU_INSTALL_DIR, SETU_BASE_URL (a release mirror with GitHub's layout),
+# SETU_REQUIRE_SIGNATURE=1 (fail when there is no OpenSSL 3 to check the
+# signature with), SETU_ALLOW_UNSIGNED=1 (install a release that has no
+# signature file, from an unsigned mirror of your own).
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # Invoke-WebRequest is much faster without the progress bar
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+# The release signing key (internal/update.ReleaseKeys), as an Ed25519 SPKI.
+$pubKey = 'MCowBQYDK2VwAyEA4n/cWcdrCUpMYyqHsyEICBUzL+PkN2qWplBXIQPMnMo='
+
+# Runs a program and returns its output; its exit code is in $LASTEXITCODE.
+# Windows PowerShell turns anything a program writes to stderr into an error,
+# which would stop the script.
+function Invoke-Tool($exe, [string[]]$arguments) {
+    $ErrorActionPreference = 'Continue'
+    & $exe @arguments 2>&1 | ForEach-Object { "$_" }
+}
+
+function Find-OpenSSL {
+    $places = @((Get-Command openssl -CommandType Application -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }))
+    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA 'Programs'))) {
+        if ($root) { $places += (Join-Path $root 'Git\mingw64\bin\openssl.exe'), (Join-Path $root 'Git\usr\bin\openssl.exe') }
+    }
+    foreach ($p in $places) {
+        if ($p -and (Test-Path $p) -and "$(Invoke-Tool $p @('version'))" -match '^OpenSSL [3-9]') { return $p }
+    }
+}
 
 function Fail($msg) { Write-Host "setu install: $msg" -ForegroundColor Red; throw $msg }
 
@@ -58,8 +84,35 @@ try {
     Write-Host "Downloading setu $version for windows/$arch..."
     $exe = Join-Path $tmp 'setu.exe'
     Invoke-WebRequest -UseBasicParsing "$base/download/$version/$asset" -OutFile $exe
-    $sums = (Invoke-WebRequest -UseBasicParsing "$base/download/$version/SHA256SUMS").Content
-    if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+    $sumsFile = Join-Path $tmp 'SHA256SUMS'
+    Invoke-WebRequest -UseBasicParsing "$base/download/$version/SHA256SUMS" -OutFile $sumsFile
+
+    # SHA256SUMS must be signed by the setu release key.
+    $ossl = Find-OpenSSL
+    if ($ossl) {
+        $sigFile = Join-Path $tmp 'SHA256SUMS.sig'
+        $haveSig = $true
+        try { Invoke-WebRequest -UseBasicParsing "$base/download/$version/SHA256SUMS.sig" -OutFile $sigFile } catch { $haveSig = $false }
+        if ($haveSig) {
+            [IO.File]::WriteAllBytes((Join-Path $tmp 'key.der'), [Convert]::FromBase64String($pubKey))
+            [IO.File]::WriteAllBytes((Join-Path $tmp 'sig.bin'), [Convert]::FromBase64String([IO.File]::ReadAllText($sigFile).Trim()))
+            Invoke-Tool $ossl @('pkeyutl', '-verify', '-pubin', '-inkey', (Join-Path $tmp 'key.der'), '-keyform', 'DER', '-rawin',
+                '-in', $sumsFile, '-sigfile', (Join-Path $tmp 'sig.bin')) | Out-Null
+            if ($LASTEXITCODE -ne 0) { Fail 'the release signature does not verify: refusing to install' }
+            Write-Host 'The release signature is valid.'
+        } elseif ($env:SETU_ALLOW_UNSIGNED -eq '1') {
+            Write-Host 'WARNING: this release has no signature; installing it because SETU_ALLOW_UNSIGNED=1 is set' -ForegroundColor Yellow
+        } else {
+            # Every release is signed. A missing signature is what a tampered
+            # mirror or connection would show, so it must not turn the check off.
+            Fail 'could not download the release signature (SHA256SUMS.sig); try again, or set SETU_ALLOW_UNSIGNED=1 if this mirror has none'
+        }
+    } elseif ($env:SETU_REQUIRE_SIGNATURE -eq '1') {
+        Fail 'cannot check the release signature (needs OpenSSL 3, for example from Git for Windows)'
+    } else {
+        Write-Host 'note: signature not checked here (needs OpenSSL 3, for example from Git for Windows); the checksum is verified over https, and setu checks signatures on every update'
+    }
+    $sums = [IO.File]::ReadAllText($sumsFile)
 
     $want = $null
     foreach ($line in $sums -split "`n") {

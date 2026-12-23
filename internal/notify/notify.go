@@ -89,10 +89,16 @@ func command() builder {
 			return nil
 		}
 		return func(title, body string) (string, []string, []string) {
-			return "notify-send", []string{"--app-name=setu", "--", title, body}, nil
+			// Notification servers may render the body as markup, and the
+			// text holds what a client said about itself.
+			return "notify-send", []string{"--app-name=setu", "--", title, markup.Replace(body)}, nil
 		}
 	}
 }
+
+// markup escapes the characters the desktop notification markup gives a
+// meaning.
+var markup = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // clean drops control characters and caps the length.
 func clean(s string, max int) string {

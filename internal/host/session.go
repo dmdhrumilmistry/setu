@@ -14,6 +14,7 @@ import (
 	"github.com/dmdhrumilmistry/setu/internal/access"
 	"github.com/dmdhrumilmistry/setu/internal/audit"
 	"github.com/dmdhrumilmistry/setu/internal/history"
+	"github.com/dmdhrumilmistry/setu/internal/nostr"
 	"github.com/dmdhrumilmistry/setu/internal/proto"
 	"github.com/dmdhrumilmistry/setu/internal/secure"
 	"github.com/dmdhrumilmistry/setu/internal/tty"
@@ -50,7 +51,10 @@ type Config struct {
 	// so logs and audit records can say who connected and typed.
 	Keys   []Key
 	Relays []string
-	ICE    []proto.ICEServer
+	// HostKey, whose public half is in the invites, proves to clients that
+	// they reached this host and not another holder of the link.
+	HostKey *nostr.HostKey
+	ICE     []proto.ICEServer
 
 	// Access control.
 	Password string // empty = no password
@@ -130,9 +134,12 @@ const (
 	maxPendingHandshakes = 3
 	maxAuthFailures      = 5
 	lockoutDuration      = 10 * time.Minute
-	maxTotalFailures     = 20
-	replayBytes          = 256 << 10
-	handshakeTimeout     = 2 * time.Minute
+	// exitGrace is how long a stopped command gets to exit before its
+	// clients are disconnected regardless.
+	exitGrace        = 3 * time.Second
+	maxTotalFailures = 20
+	replayBytes      = 256 << 10
+	handshakeTimeout = 2 * time.Minute
 )
 
 // Session is a running share.
@@ -150,6 +157,7 @@ type Session struct {
 	tickets     map[string]*ticket
 	cols, rows  int
 	accepting   bool
+	onceUsed    bool // --once: a client got in, the invite is spent
 	failures    int
 	totalFails  int
 	lockedUntil time.Time
@@ -374,7 +382,7 @@ func (s *Session) Run(ctx context.Context) (int, error) {
 		if err != nil && ctx.Err() == nil {
 			kill()
 			cancel()
-			<-exited
+			s.waitExit(exited)
 			s.closeAll("host error")
 			s.endAudit(1, "host error: "+err.Error())
 			return 1, err
@@ -383,7 +391,7 @@ func (s *Session) Run(ctx context.Context) (int, error) {
 	case <-ctx.Done():
 		// Host ended the share (~. or a signal): not a command failure.
 		kill()
-		<-exited
+		s.waitExit(exited)
 		code = 0
 		reason = "share ended by host"
 	}
@@ -399,6 +407,18 @@ func (s *Session) Run(ctx context.Context) (int, error) {
 	s.closeAll("session ended")
 	s.endAudit(code, reason)
 	return code, nil
+}
+
+// waitExit gives a command that was told to stop a moment to exit. It may
+// not: a command running as another user (sudo) cannot be killed from here.
+// Its clients must be disconnected all the same, since the share is ending
+// because access was withdrawn, so the wait is bounded.
+func (s *Session) waitExit(exited <-chan int) {
+	select {
+	case <-exited:
+	case <-time.After(exitGrace):
+		s.logf("WARNING: %q is still running after being told to stop; disconnecting its clients anyway", s.commandLine())
+	}
 }
 
 // Idle reports whether nobody is connected, joining, or able to resume:
@@ -437,6 +457,11 @@ func (s *Session) attachLocal(ctx context.Context, cancel context.CancelFunc) (r
 			s.logMu.Lock()
 			s.rawMode = true
 			s.logMu.Unlock()
+			s.router.setEcho(func(t string) {
+				s.logMu.Lock()
+				defer s.logMu.Unlock()
+				fmt.Fprint(s.cfg.Log, t)
+			})
 			restore = func() {
 				s.logMu.Lock()
 				s.rawMode = false
@@ -648,14 +673,10 @@ func (s *Session) maintain(ctx context.Context) {
 func (s *Session) admit(resume bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !resume && !s.accepting {
-		return errors.New("invite no longer valid")
-	}
-	if !resume && time.Now().Before(s.lockedUntil) {
-		return errors.New("host is temporarily locked after failed logins")
-	}
-	if !resume && s.paused {
-		return errors.New("the host has paused new joins")
+	if !resume {
+		if err := s.openLocked(); err != nil {
+			return err
+		}
 	}
 	pending, ready := 0, 0
 	for _, p := range s.peers {
@@ -669,6 +690,44 @@ func (s *Session) admit(resume bool) error {
 		return errors.New("too many pending connections")
 	}
 	if !resume && ready+pending >= s.cfg.MaxClients {
+		return fmt.Errorf("session full (max %d clients)", s.cfg.MaxClients)
+	}
+	return nil
+}
+
+// stillOpen re-checks, as a new client is about to be let in, what admit
+// checked when its handshake began. Several handshakes run at once and one
+// can wait a minute for approval, so in the meantime the invite may have
+// been used (--once), expired, paused or locked.
+func (s *Session) stillOpen() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.openLocked()
+}
+
+func (s *Session) openLocked() error {
+	switch {
+	case !s.accepting || s.onceUsed:
+		return errors.New("invite no longer valid")
+	case time.Now().Before(s.lockedUntil):
+		return errors.New("host is temporarily locked after failed logins")
+	case s.paused:
+		return errors.New("the host has paused new joins")
+	}
+	return nil
+}
+
+// roomLocked reports whether the share has room for p next to the clients
+// that are already connected. It also holds for a client that resumes:
+// otherwise dropping and resuming would get more clients in than allowed.
+func (s *Session) roomLocked(p *peer) error {
+	n := 0
+	for _, o := range s.peers {
+		if o != p && o.isReady() {
+			n++
+		}
+	}
+	if n >= s.cfg.MaxClients {
 		return fmt.Errorf("session full (max %d clients)", s.cfg.MaxClients)
 	}
 	return nil
@@ -742,15 +801,18 @@ func (s *Session) approve(p *peer) (how string, ok bool) {
 		s.logf("client #%d denied: device %s is not trusted and nobody can approve it here", p.id, orNone(p.deviceFP))
 		return "", false
 	}
-	choices := "[y/N]"
+	choices := "y or N, then Enter"
 	if p.deviceFP != "" {
-		choices = "[y] once, [a] always for this device, [N] no"
+		choices = "y (once), a (always for this device) or N, then Enter"
 	}
 	noKey := ""
 	if p.deviceFP == "" {
 		noKey = " (no device key, so it cannot be remembered)"
 	}
-	s.logf("client #%d (role=%s) wants to join: %s%s\nAllow? %s (60s)", p.id, p.role, who.Actor(), noKey, choices)
+	if who.SAS == "" {
+		noKey += "\nIt has no verification code to compare: it runs an older setu, which cannot rule out someone in the middle. Update it if you need that check."
+	}
+	s.logf("client #%d (role=%s) wants to join: %s%s\nAllow? Type %s (60s)", p.id, p.role, who.Actor(), noKey, choices)
 	ask := s.cfg.Ask
 	if ask == nil {
 		ask = s.router.ask
@@ -818,35 +880,102 @@ func (s *Session) closeAll(reason string) {
 }
 
 // stdinRouter forwards host keystrokes to the PTY, except while an approval
-// prompt is waiting for a y/n answer.
+// prompt is waiting for an answer.
+//
+// The prompt appears in the middle of a terminal the host may be typing in,
+// so a keystroke meant for the shared command must not answer it: only a
+// whole line that is an answer counts, and what arrives in the first moment
+// after the prompt (typed before anyone could have read it) still goes to
+// the command.
 type stdinRouter struct {
 	mu      sync.Mutex
-	pending chan byte
+	pending *question
 	forward func([]byte)
+	echo    func(string) // shows the answer being typed (raw mode has no echo)
 }
+
+type question struct {
+	answer chan byte
+	from   time.Time // input before this still belongs to the command
+	line   []byte
+}
+
+// promptGrace is how long after a prompt input still goes to the command.
+var promptGrace = time.Second
 
 func (r *stdinRouter) run(in io.Reader) {
 	buf := make([]byte, 4096)
 	for {
 		n, err := in.Read(buf)
 		if n > 0 {
-			r.mu.Lock()
-			if r.pending != nil {
-				r.pending <- buf[0]
-				r.pending = nil
-				r.mu.Unlock()
-				continue
-			}
-			f := r.forward
-			r.mu.Unlock()
-			if f != nil {
-				f(buf[:n])
-			}
+			r.input(buf[:n])
 		}
 		if err != nil {
 			return
 		}
 	}
+}
+
+func (r *stdinRouter) input(b []byte) {
+	r.mu.Lock()
+	if q := r.pending; q != nil && !time.Now().Before(q.from) {
+		show, c, done := q.add(b)
+		if done {
+			r.pending = nil
+			q.answer <- c
+		}
+		echo := r.echo
+		r.mu.Unlock()
+		if echo != nil && show != "" {
+			echo(show)
+		}
+		return
+	}
+	f := r.forward
+	r.mu.Unlock()
+	if f != nil {
+		f(b)
+	}
+}
+
+// add takes typed bytes and returns what to echo, and the answer once a
+// whole line gives one. An empty line, Ctrl-C and Ctrl-D mean no; any other
+// line was not meant for the prompt, so it is asked again.
+func (q *question) add(b []byte) (echo string, answer byte, done bool) {
+	var show strings.Builder
+	for _, c := range b {
+		switch {
+		case c == '\r' || c == '\n':
+			show.WriteString("\r\n")
+			line := strings.ToLower(strings.TrimSpace(string(q.line)))
+			q.line = q.line[:0]
+			switch line {
+			case "y", "yes":
+				return show.String(), 'y', true
+			case "a", "always":
+				return show.String(), 'a', true
+			case "", "n", "no":
+				return show.String(), 'n', true
+			}
+			show.WriteString("[setu] Someone is waiting to join. Type y, a or n, then Enter: ")
+		case c == 3 || c == 4:
+			return show.String(), 'n', true
+		case c == 8 || c == 127:
+			if len(q.line) > 0 {
+				q.line = q.line[:len(q.line)-1]
+				show.WriteString("\b \b")
+			}
+		case c >= 32 && c < 127 && len(q.line) < 256:
+			q.line = append(q.line, c)
+			show.WriteByte(c)
+		default:
+			// An escape sequence or a long line: never an answer.
+			if len(q.line) < 256 {
+				q.line = append(q.line, '?')
+			}
+		}
+	}
+	return show.String(), 0, false
 }
 
 func (r *stdinRouter) setForward(f func([]byte)) {
@@ -855,17 +984,23 @@ func (r *stdinRouter) setForward(f func([]byte)) {
 	r.mu.Unlock()
 }
 
-func (r *stdinRouter) ask(timeout time.Duration) (byte, bool) {
-	ch := make(chan byte, 1)
+func (r *stdinRouter) setEcho(f func(string)) {
 	r.mu.Lock()
-	r.pending = ch
+	r.echo = f
+	r.mu.Unlock()
+}
+
+func (r *stdinRouter) ask(timeout time.Duration) (byte, bool) {
+	q := &question{answer: make(chan byte, 1), from: time.Now().Add(promptGrace)}
+	r.mu.Lock()
+	r.pending = q
 	r.mu.Unlock()
 	select {
-	case c := <-ch:
+	case c := <-q.answer:
 		return c, true
 	case <-time.After(timeout):
 		r.mu.Lock()
-		if r.pending == ch {
+		if r.pending == q {
 			r.pending = nil
 		}
 		r.mu.Unlock()

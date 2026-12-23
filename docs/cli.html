@@ -81,7 +81,7 @@
     <article class="content">
 <h1 id="cli-reference">CLI reference</h1>
 <pre><code>setu share [flags] [--] [command [args...]]   share a command (default: your shell)
-setu join  [flags] &lt;link | code&gt;              join from another terminal
+setu join  [flags] [link | code]              join from another terminal
 setu desktop [flags]                          share this computer's screen, mouse, keyboard and clipboard
 setu ps                                       list background shares
 setu link &lt;id&gt;                                show a background share's links (+ QR)
@@ -151,7 +151,7 @@ can be turned off explicitly, for example <code>--qr=false</code>.</p>
 <tr>
 <td><code>--approve</code></td>
 <td>off</td>
-<td>Ask before admitting each client: <code>y</code> once, <code>a</code> always for that device, <code>N</code> no.</td>
+<td>Ask before admitting each client: type <code>y</code> (once), <code>a</code> (always for that device) or <code>N</code>, then Enter.</td>
 </tr>
 <tr>
 <td><code>--trust-device FP</code></td>
@@ -318,8 +318,11 @@ can be turned off explicitly, for example <code>--qr=false</code>.</p>
 </table>
 <p>While attached, type <code>&lt;Enter&gt; ~ .</code> on the host to end the share.</p>
 <h2 id="setu-join">setu join</h2>
-<pre><code>setu join [flags] &lt;link | k=... | offer code&gt;
+<pre><code>setu join [flags] [link | k=... | offer code]
 </code></pre>
+<p>The link is a secret, and other users of a computer can see the arguments of
+running commands. Without a link, or with <code>-</code>, <code>setu join</code> asks for it and does
+not show it; it also reads it from the first line of a pipe.</p>
 <table>
 <thead>
 <tr>
@@ -337,7 +340,7 @@ can be turned off explicitly, for example <code>--qr=false</code>.</p>
 <tr>
 <td><code>--relay URL</code></td>
 <td>from the link</td>
-<td>Override the nostr relays.</td>
+<td>Override the nostr relays. A link may only name <code>wss://</code> relays; this flag accepts others.</td>
 </tr>
 <tr>
 <td><code>--anonymous</code></td>

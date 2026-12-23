@@ -210,7 +210,7 @@ HKDF, PBKDF2, AES-GCM and HMAC in its standard library. The Rust options
 </table>
 <h2 id="protocol">Protocol</h2>
 <h3 id="invite">Invite</h3>
-<p><code>https://&lt;pages&gt;/#k=&lt;secret&gt;[&amp;r=&lt;relays&gt;]</code></p>
+<p><code>https://&lt;pages&gt;/#k=&lt;secret&gt;[&amp;h=&lt;host key&gt;][&amp;r=&lt;relays&gt;]</code></p>
 <p>The secret is 32 random bytes in base64url. It is derived into two values:</p>
 <ul>
 <li><code>room_id = HKDF-SHA256(secret, info=&quot;setu/v1/room-id&quot;)</code>: a public rendezvous
@@ -218,6 +218,14 @@ tag that looks like a nostr pubkey.</li>
 <li><code>key = HKDF-SHA256(secret, info=&quot;setu/v1/signal-key&quot;)</code>: the AES-256-GCM key
 for every signaling message.</li>
 </ul>
+<p><code>h</code> is the public half of the host's key: 32 bytes (a BIP-340 x-only
+secp256k1 key) in base64url. A client with such a link accepts an offer or
+rejection only if its <code>host_sig</code> is that key's signature over
+<code>SHA-256(&quot;setu/v1/host\n&quot; ‖ room_id ‖ &quot;\n&quot; ‖ event pubkey)</code>, and otherwise keeps
+waiting. The secret is shared by everyone who has the link, so this is what
+tells the host from another holder. The signature travels inside the
+encrypted message and covers a throwaway key, so relays cannot link a host's
+connections through it. Links without <code>h</code> (from older hosts) skip the check.</p>
 <p>A <code>--view-link</code> creates a second, independent secret. The host decides each
 client's role from which room the request arrived on, never from anything the
 client claims.</p>
@@ -226,15 +234,24 @@ client claims.</p>
 never store). Each one is signed by a throwaway keypair, carries a <code>p</code> tag
 naming the recipient, and has this content:
 <code>base64(nonce ‖ AES-GCM(key, json, aad=&quot;setu/v1/signal|room|from|to&quot;))</code>.</p>
-<pre><code>client ──hello{sid,ts}──────────────▶ p=room_id         (retransmitted every 2 s)
-client ◀─offer{sid,sdp,ice,ts}─────── p=client_pubkey   (host owns the ICE config)
-client ──answer{sid,sdp,ts}─────────▶ p=room_id         (sent twice)
+<pre><code>client ──hello{sid,ts,commit}────────────▶ p=room_id         (retransmitted every 2 s)
+client ◀─offer{sid,sdp,ice,ts,host_sig}─── p=client_pubkey   (host owns the ICE config)
+client ──answer{sid,sdp,ts}──────────────▶ p=room_id         (sent twice)
 </code></pre>
+<p><code>commit</code> is <code>base64url(SHA-256(&quot;setu/v1/commit\n&quot; ‖ fp))</code> of the client's own DTLS
+fingerprint, sent before it sees the host's. The host refuses an answer whose
+certificate does not match. Without it, someone between the two could look at
+both real certificates and try new ones until the 6-digit codes agree, about a
+million attempts; with it they get one blind attempt per join. A client that
+sends no <code>commit</code> (an older one) can still join, but the host shows no
+verification code for it.</p>
 <p>The host drops any message that:</p>
 <ul>
 <li>fails decryption,</li>
 <li>is more than ±2 minutes old,</li>
-<li>repeats a <code>(pubkey, sid)</code> pair it has already seen (replay),</li>
+<li>repeats a <code>(pubkey, sid)</code> pair it has already seen (replay). It never makes a
+second connection, but while that client has not answered, the host sends it
+the same offer again (at most 10 times), because relays can lose the first,</li>
 <li>arrives faster than the hello rate limit allows,</li>
 <li>is an answer from a pubkey other than the one that sent the hello.</li>
 </ul>
@@ -281,8 +298,9 @@ the connection drops (ICE <code>failed</code>, the channel closes, or no message
 while the page is visible), the client signals again with a new nostr key and
 <code>sid</code>, plus <code>resume: ResumeID(token)</code> in the encrypted hello. It then answers
 the host's <code>hello</code> with <code>{t:&quot;auth&quot;, resume, pos}</code> in place of a password proof:</p>
-<pre><code>client ──hello{sid,ts,resume:id}──▶   host admits it past --max-clients, --once/--expire and the lockout,
-                                      but it must then present the token
+<pre><code>client ──hello{sid,ts,resume:id}──▶   host answers it despite --once/--expire, a pause or the lockout,
+                                      but it must then present the token, and --max-clients
+                                      still counts every other connected client
 host  → {t:&quot;hello&quot;, …}
 client→ {t:&quot;auth&quot;, resume:token, pos, device_key, device_sig}
 host  → {t:&quot;ready&quot;, resume:newToken, pos, resumed:true}   then only the output after pos
@@ -479,7 +497,8 @@ refused client gets a generic error, its ticket is revoked and the refusal is
 audited and recorded. An unreadable file denies everyone.</p>
 <p>The HTTP side binds a loopback address, checks <code>Host</code> against its own
 address, exchanges the one-time fragment token for a cookie session, requires
-a CSRF header plus a same-origin JSON request for every change and serves an
+a secret header the page keeps (the cookie alone opens nothing, since browsers
+send it to every port) and a same-origin JSON request for every change, and serves an
 embedded page under a strict CSP. Analytics are computed per request from the
 history (bucketed by local day or hour).</p>
 <h2 id="implementation-steps">Implementation steps</h2>

@@ -10,6 +10,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/dmdhrumilmistry/setu/internal/private"
 )
 
 // FileName is the rules file: in the service directory for profiles, in a
@@ -262,6 +264,11 @@ func writePrivate(path string, b []byte) error {
 		return err
 	}
 	if err := tmp.Close(); err != nil {
+		return err
+	}
+	// Windows gives the file its directory's access list, which can admit
+	// other users (SETU_SERVICE_DIR); checkPrivate would then refuse it.
+	if err := private.Restrict(tmp.Name()); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)

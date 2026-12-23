@@ -13,7 +13,8 @@
 #   SETU_VERSION       install this release, e.g. v0.1.0 (default: latest)
 #   SETU_INSTALL_DIR   install here instead
 #   SETU_BASE_URL      a release mirror with GitHub's layout
-#   SETU_REQUIRE_SIGNATURE=1   fail instead of warning when the signature cannot be checked
+#   SETU_REQUIRE_SIGNATURE=1   fail instead of warning when there is no OpenSSL 3 to check the signature with
+#   SETU_ALLOW_UNSIGNED=1      install a release that has no signature file (an unsigned mirror of your own)
 set -eu
 
 REPO_URL="https://github.com/dmdhrumilmistry/setu"
@@ -79,19 +80,27 @@ fi
 [ "$got" = "$want" ] || die "checksum mismatch for $asset: the download is corrupt or was tampered with"
 
 # 2. SHA256SUMS must be signed by the setu release key.
-signed=no
-if fetch "$BASE_URL/download/$version/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" 2>/dev/null &&
-  command -v openssl >/dev/null 2>&1 && openssl version 2>/dev/null | grep -q '^OpenSSL [3-9]'; then
-  { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; printf '%s' "$PUBKEY_B64" | openssl base64 -d -A; } >"$tmp/key.der"
-  openssl base64 -d -A <"$tmp/SHA256SUMS.sig" >"$tmp/sig.bin"
-  if openssl pkeyutl -verify -pubin -inkey "$tmp/key.der" -keyform DER -rawin -in "$tmp/SHA256SUMS" -sigfile "$tmp/sig.bin" >/dev/null 2>&1; then
-    signed=yes
-  else
-    die "the release signature does not verify: refusing to install"
+# macOS ships LibreSSL, which cannot check Ed25519: look for Homebrew's OpenSSL.
+ossl=
+for o in openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+  if command -v "$o" >/dev/null 2>&1 && "$o" version 2>/dev/null | grep -q '^OpenSSL [3-9]'; then
+    ossl="$o"
+    break
   fi
+done
+if [ -n "$ossl" ] && ! fetch "$BASE_URL/download/$version/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" 2>/dev/null; then
+  # Every release is signed. A missing signature is what a tampered mirror
+  # or connection would show, so it must not turn the check off.
+  [ "${SETU_ALLOW_UNSIGNED:-0}" = 1 ] || die "could not download the release signature (SHA256SUMS.sig); try again, or set SETU_ALLOW_UNSIGNED=1 if this mirror has none"
+  say "WARNING: this release has no signature; installing it because SETU_ALLOW_UNSIGNED=1 is set"
+elif [ -n "$ossl" ]; then
+  { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; printf '%s' "$PUBKEY_B64" | "$ossl" base64 -d -A; } >"$tmp/key.der"
+  "$ossl" base64 -d -A <"$tmp/SHA256SUMS.sig" >"$tmp/sig.bin"
+  "$ossl" pkeyutl -verify -pubin -inkey "$tmp/key.der" -keyform DER -rawin -in "$tmp/SHA256SUMS" -sigfile "$tmp/sig.bin" >/dev/null 2>&1 ||
+    die "the release signature does not verify: refusing to install"
 fi
-if [ "$signed" = no ]; then
-  [ "${SETU_REQUIRE_SIGNATURE:-0}" = 1 ] && die "cannot check the release signature (needs OpenSSL 3)"
+if [ -z "$ossl" ]; then
+  [ "${SETU_REQUIRE_SIGNATURE:-0}" != 1 ] || die "cannot check the release signature (needs OpenSSL 3)"
   say "note: signature not checked here (needs OpenSSL 3); the checksum was verified over https, and setu checks signatures on every update"
 fi
 

@@ -156,9 +156,12 @@ func TestAuditConfig(t *testing.T) {
 	if err != nil || c.Endpoint != "https://otel.corp.example" || !c.Required || c.Headers["Authorization"] != "Bearer s3cret" {
 		t.Fatalf("forced audit %+v %v", c, err)
 	}
-	c, err = p.AuditConfig(audit.Config{Endpoint: "https://otel.corp.example", Redact: []string{"mine"}})
-	if err != nil || len(c.Redact) != 2 {
-		t.Errorf("user redaction not merged: %+v %v", c, err)
+	c, err = p.AuditConfig(audit.Config{Endpoint: "https://otel.corp.example", Redact: []string{"corp-[0-9]+"}})
+	if err != nil || len(c.Redact) != 1 {
+		t.Errorf("the policy's own pattern: %+v %v", c, err)
+	}
+	if _, err := p.AuditConfig(audit.Config{Redact: []string{".*"}}); !isViolation(err, "AuditRedact") {
+		t.Error("user blanked the audit log with a redaction pattern")
 	}
 	if _, err := p.AuditConfig(audit.Config{Endpoint: "https://elsewhere.example"}); !isViolation(err, "AuditEndpoint") {
 		t.Error("user redirected the audit log")

@@ -19,6 +19,14 @@ The two peers could not reach each other.
    host: `setu share --turn turn:turn.example.com:3478 --turn-user NAME` with
    `SETU_TURN_PASSWORD` set.
 
+### "could not prove it is the host this link names"
+
+The link names the key of one computer (`h=…`), and something else that knows
+the link answered. Either the host runs setu v0.6.1 or older, which has no such
+key (after a rollback, for example): print the links again there. Or someone
+else who has the link is answering in the host's place: make new links with
+`setu service rotate <name>`, or start a new share.
+
 ### "WebRTC connection failed"
 
 Same cause as above: no network path. TURN is the fix for strict networks.

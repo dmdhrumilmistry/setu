@@ -64,12 +64,15 @@ type peer struct {
 	clip    strings.Builder     // clipboard text being received (data channel goroutine only)
 	clipOut sync.Mutex          // one outgoing clipboard transfer at a time
 
-	mu          sync.Mutex
-	state       peerState
-	nonce       []byte
-	localFP     string
-	remoteFP    string
-	sas         string
+	mu       sync.Mutex
+	state    peerState
+	nonce    []byte
+	localFP  string
+	remoteFP string
+	sas      string
+	// commit is the client's commitment to its DTLS certificate, sent in
+	// its join request before it saw the host's (secure.CommitFingerprint).
+	commit      string
 	onClose     []func()
 	deadline    *time.Timer
 	publicAddrs []string          // from the client's SDP answer
@@ -94,6 +97,9 @@ type peer struct {
 	// askedSecret: the client offered only its device key, which the host
 	// did not know, and was asked for the password (CtlSecret) once.
 	askedSecret bool
+	// remembered: the host's device store knows this client's device, so
+	// removing the device there disconnects it.
+	remembered bool
 	// authBy is how the client got in (proto.Auth*), for "ready" and logs.
 	authBy string
 
@@ -194,9 +200,18 @@ func (p *peer) acceptAnswer(sdp string) error {
 	}
 	public, local := rtc.Addresses(sdp)
 	p.mu.Lock()
+	if p.commit != "" && !secure.VerifyFingerprintCommit(p.commit, remoteFP) {
+		p.mu.Unlock()
+		return errors.New("the client's certificate is not the one it committed to")
+	}
 	p.localFP, p.remoteFP = localFP, remoteFP
 	p.publicAddrs, p.localAddrs = public, local
-	p.sas = secure.SAS(localFP, remoteFP)
+	if p.commit != "" || p.s.cfg.Manual {
+		// Without the commitment someone in the middle could pick a
+		// certificate after seeing both sides' and make the short codes
+		// match, so an older client gets no code rather than a false one.
+		p.sas = secure.SAS(localFP, remoteFP)
+	}
 	p.mu.Unlock()
 	return p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp})
 }
@@ -312,8 +327,15 @@ func (p *peer) login(c proto.Control) {
 	fp := p.deviceFP
 	p.mu.Unlock()
 	binding := p.binding()
+	// Checked before any proof is, so handshakes that were already under
+	// way when the host locked do not get further guesses.
+	if err := s.stillOpen(); err != nil {
+		p.refuse(err.Error())
+		return
+	}
 	if s.knownDevice(fp, binding) {
 		p.authBy = proto.AuthDevice
+		p.markRemembered()
 		go p.activate(nil, nil)
 		return
 	}
@@ -363,15 +385,24 @@ func (p *peer) login(c proto.Control) {
 		s.logf("client #%d paired device %s (%s); it can join without a code from now on", p.id, fp, who.ActorName())
 		s.clientEvent(history.Paired, who, "", 0)
 		p.authBy = proto.AuthPairing
+		p.markRemembered()
 	default:
 		p.authBy = proto.AuthPassword
 		if fp != "" && s.devices != nil {
 			if err := s.devices.Remember(fp, binding, who); err != nil {
 				s.logf("WARNING: could not remember device %s: %v", fp, err)
+			} else if s.devices.Known(fp, binding) {
+				p.markRemembered()
 			}
 		}
 	}
 	go p.activate(nil, nil)
+}
+
+func (p *peer) markRemembered() {
+	p.mu.Lock()
+	p.remembered = true
+	p.mu.Unlock()
 }
 
 // refuse ends a handshake with an error the client shows.
@@ -396,7 +427,7 @@ func (p *peer) resume(c proto.Control) {
 			return
 		}
 	}
-	if err == nil && p.s.cfg.RequireDevice && !p.s.knownDevice(t.deviceFP, p.binding()) {
+	if err == nil && (p.s.cfg.RequireDevice || t.remembered) && !p.s.stillKnown(t.deviceFP, p.binding()) {
 		// The device was removed since it joined: the ticket dies with it.
 		p.s.revokeTicket(p)
 		if old != nil {
@@ -430,18 +461,49 @@ func (p *peer) activate(t *ticket, pos *int64) {
 			time.AfterFunc(200*time.Millisecond, func() { p.close("denied by host") })
 			return
 		}
+		// The approval can take a minute, in which this client may have
+		// been blocked or its device removed.
+		if ok, why := p.s.allowed(p); !ok {
+			p.s.refuseBlocked(p, why)
+			return
+		}
+		if p.remembered && !p.s.stillKnown(p.deviceFP, p.binding()) {
+			p.refuse("this device was removed from the host")
+			return
+		}
 	} else {
 		how = t.approval
 		p.authBy = t.authBy
+		p.mu.Lock()
+		p.remembered = t.remembered
+		p.mu.Unlock()
 	}
 	s := p.s
 	c := p.auditClient()
 	s.mu.Lock()
+	err := s.roomLocked(p)
+	if err == nil && t == nil {
+		err = s.openLocked()
+	}
+	if err != nil {
+		s.mu.Unlock()
+		s.audit.ClientRejected(c, err.Error())
+		s.clientEvent(history.Rejected, c, err.Error(), 0)
+		s.logf("client #%d refused: %v", p.id, err)
+		p.refuse(err.Error())
+		return
+	}
 	p.mu.Lock()
 	if p.state != stateApproving {
 		p.mu.Unlock()
 		s.mu.Unlock()
-		return
+		return // gone while the host was asked: it does not use up the invite
+	}
+	if t == nil && s.cfg.Once {
+		// In the same critical section as openLocked above, so two
+		// handshakes finishing together cannot both use the invite.
+		// stopAccepting below reports it.
+		s.onceUsed = true
 	}
 	// The input recorder is set in the same critical section as the state,
 	// so no keystroke can reach the PTY unaudited.

@@ -142,14 +142,18 @@ View-only clients' keystrokes and resizes are dropped.</p>
 <p>With <code>--approve</code>, every joiner waits until you allow them on the host
 terminal:</p>
 <pre><code>[setu] client #2 (role=control) wants to join: shared-control-link (client #2 from 203.0.113.7:51234, device Pixel 8 (Android 15, setu-web), device key 3f2a-91c0-77de-0b4e-a1c9, verification code 058 186)
-Allow? [y] once, [a] always for this device, [N] no (60s)
+Allow? Type y (once), a (always for this device) or N, then Enter (60s)
 </code></pre>
+<p>Type the answer and press Enter. The prompt can appear while you are typing in
+the shared terminal, so a single key never answers it, and what you type in
+the first second still goes to the shared command.</p>
 <ul>
 <li><code>y</code> admits this connection only.</li>
 <li><code>a</code> admits it <strong>and trusts the device</strong> for the rest of this share: the
 next time that device joins (after a dropped connection, a phone that went
 to sleep, a page reload) it is approved automatically, without a prompt.</li>
-<li>Anything else, or no answer within 60 seconds, denies it.</li>
+<li><code>n</code>, Enter alone, Ctrl+C or no answer within 60 seconds denies it. Any other
+line is ignored and setu asks again.</li>
 </ul>
 <h3 id="device-keys">Device keys</h3>
 <p>Every client has a <strong>device key</strong>: a P-256 key pair created on first use. The
@@ -282,7 +286,9 @@ setu share --turn turn:turn.example.com:3478 --turn-user alice -- claude
 </tr>
 </tbody>
 </table>
-<p>TURN relays see only DTLS-encrypted bytes.</p>
+<p>TURN relays see only DTLS-encrypted bytes. A joiner needs the TURN credential to
+connect, so everyone who has the link can get it, even without the password:
+use one that is short-lived and only good for that relay.</p>
 <h2 id="choose-relays">Choose relays</h2>
 <p>By default setu uses four public nostr relays: <code>wss://relay.damus.io</code>,
 <code>wss://nos.lol</code>, <code>wss://relay.primal.net</code> and <code>wss://nostr.mom</code>. They only

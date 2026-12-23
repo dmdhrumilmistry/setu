@@ -105,8 +105,22 @@ function validIce(list) {
   return (list || []).filter((s) => Array.isArray(s.urls) && s.urls.every((u) => /^(stun|turns?):/.test(u)));
 }
 
-async function answerOffer(offer, gen = state.gen) {
-  const pc = new RTCPeerConnection({ iceServers: validIce(offer.ice) });
+// newCertificate makes the DTLS certificate for one join and returns it with
+// its fingerprint, so the join request can commit to it. The fingerprint is
+// read from an SDP because Firefox has no RTCCertificate.getFingerprints.
+async function newCertificate() {
+  const cert = await RTCPeerConnection.generateCertificate({ name: 'ECDSA', namedCurve: 'P-256' });
+  const pc = new RTCPeerConnection({ certificates: [cert] });
+  try {
+    pc.createDataChannel('fingerprint');
+    return { cert, fp: C.fingerprint((await pc.createOffer()).sdp) };
+  } finally {
+    pc.close();
+  }
+}
+
+async function answerOffer(offer, gen = state.gen, cert = null) {
+  const pc = new RTCPeerConnection({ iceServers: validIce(offer.ice), ...(cert ? { certificates: [cert] } : {}) });
   const stale = () => gen !== state.gen;
   if (stale()) { pc.close(); throw new Error('superseded'); }
   state.pc = pc;
@@ -774,6 +788,9 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
   const kp = N.generateKey();
   const relays = inv.relays.length ? inv.relays : N.DEFAULT_RELAYS;
   const sid = C.hex(C.randomBytes(8));
+  const { cert, fp } = await newCertificate();
+  const commit = await C.commitFingerprint(fp);
+  if (gen !== state.gen) throw new Error('superseded');
   const pool = new N.Pool(relays, log);
   state.pool = pool;
 
@@ -785,6 +802,7 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
   };
 
   let gotOffer = false;
+  let unproven = false; // an answer did not come from the host the link names
   let timer = null;
   const done = new Promise((resolve, reject) => {
     pool.subscribe('setu-' + C.hex(C.randomBytes(4)), { kinds: [N.KIND_SIGNAL], '#p': [kp.pub], since: Math.floor(Date.now() / 1000) - 60 }, async (ev) => {
@@ -793,13 +811,18 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
         m = JSON.parse(C.fromUtf8(await C.open(room, ev.content, C.signalAAD(room.id, ev.pubkey, kp.pub))));
       } catch { return; }
       if (m.sid !== sid) return;
+      if (inv.host && !(await N.verifyHost(inv.host, room.id, ev.pubkey, m.host_sig))) {
+        unproven = true;
+        log('ignoring an answer that is not from the host named in the invite');
+        return; // somebody else who holds the link: keep waiting for the host
+      }
       if (m.type === 'reject') return reject(new Error('Host rejected the connection: ' + m.reason));
       if (m.type !== 'offer' || gotOffer || gen !== state.gen) return;
       gotOffer = true;
       clearInterval(timer);
       step('Host answered; negotiating a direct connection…');
       try {
-        const sdp = await answerOffer(m, gen);
+        const sdp = await answerOffer(m, gen, cert);
         await send({ type: 'answer', sid, sdp });
         setTimeout(() => send({ type: 'answer', sid, sdp }), 1000); // ephemeral events are best effort
         resolve();
@@ -810,12 +833,14 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
   step(`Contacting host through ${relays.length} nostr relays (they only see ciphertext)…`);
   let timeoutTimer;
   const timeout = new Promise((_, reject) => {
-    timeoutTimer = setTimeout(() => reject(new Error('The host did not answer. Is `setu share` still running and the link current?')), timeoutMs);
+    timeoutTimer = setTimeout(() => reject(new Error(unproven
+      ? 'Something answered, but could not prove it is the host this link names. Someone else with the link may be answering, or the host runs an older setu: ask for a new link.'
+      : 'The host did not answer. Is `setu share` still running and the link current?')), timeoutMs);
   });
   try {
     await Promise.race([pool.waitConnected(Math.min(20000, timeoutMs)), timeout]);
     if (gen !== state.gen) throw new Error('superseded');
-    const hello = { type: 'hello', sid, resume };
+    const hello = { type: 'hello', sid, resume, commit };
     await send({ ...hello });
     timer = setInterval(() => { if (gen === state.gen) send({ ...hello }); }, 2000);
     await Promise.race([done, timeout]);
@@ -854,7 +879,7 @@ async function start(input) {
     const inv = input === null ? state.invite : C.parseInvite(input);
     if (inv.secret) {
       if (inv.pairing) state.pairingCode = inv.pairing; // memory only, never kept across reloads
-      state.invite = { secret: inv.secret, relays: inv.relays };
+      state.invite = { secret: inv.secret, relays: inv.relays, host: inv.host };
       await joinNostr(inv, gen);
     } else {
       state.invite = null; // manual offers are single use

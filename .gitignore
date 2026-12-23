@@ -3,3 +3,6 @@
 /dist/
 node_modules/
 /bin/
+
+# indra security-review runs
+.security-harness/

@@ -116,7 +116,7 @@ attributes (such as an asset tag) to every record.</li>
 </tr>
 <tr>
 <td>Windows</td>
-<td><code>%ProgramData%\setu\policy.json</code>, owned by Administrators or SYSTEM</td>
+<td><code>%ProgramData%\setu\policy.json</code>, owned by Administrators or SYSTEM, and neither the file nor its folder changeable by other users</td>
 <td>a script</td>
 </tr>
 <tr>
@@ -275,12 +275,12 @@ attributes (such as an asset tag) to every record.</li>
 <tr>
 <td><code>AuditEndpoint</code></td>
 <td>string</td>
-<td>Force audit logging on, to this OTLP/HTTP collector. Users cannot turn it off, reduce it or redirect it.</td>
+<td>Force audit logging on, to this OTLP/HTTP collector. Users cannot turn it off, reduce it, redirect it or add redaction patterns of their own.</td>
 </tr>
 <tr>
 <td><code>AuditHeaders</code></td>
 <td>map</td>
-<td>Headers for the collector, such as <code>Authorization</code>.</td>
+<td>Headers for the collector, such as <code>Authorization</code>. Every user of the computer can read the policy, so use a token that can only write records.</td>
 </tr>
 <tr>
 <td><code>AuditCAFile</code>, <code>AuditCertFile</code>, <code>AuditKeyFile</code></td>
@@ -305,7 +305,7 @@ attributes (such as an asset tag) to every record.</li>
 <tr>
 <td><code>AuditRedact</code></td>
 <td>list</td>
-<td>Extra regular expressions to redact.</td>
+<td>Extra regular expressions to redact. With <code>AuditEndpoint</code>, only these and the built-in ones apply.</td>
 </tr>
 <tr>
 <td><code>ResourceAttributes</code></td>
@@ -346,7 +346,10 @@ restarts only when nobody is connected and no session can be resumed.</p>
 <li><code>DisableUpdate</code>: for organizations that deploy setu themselves. <code>setu upgrade</code>
 is refused and the service never updates.</li>
 <li><code>UpdateVersion</code>: pin a version for the whole fleet, or roll back to an older
-one. The service and <code>setu upgrade</code> install exactly that version.</li>
+one. The service and <code>setu upgrade</code> install exactly that version. Versions up
+to v0.6.1 cannot prove the host key that newer links name (<code>h=…</code>), so newer
+clients refuse them through such a link: after rolling back that far, hand
+out the links the older version prints.</li>
 <li><code>UpdateURL</code>: fetch releases from an internal mirror instead of GitHub. The
 mirror needs GitHub's layout: <code>&lt;base&gt;/latest</code> and
 <code>&lt;base&gt;/download/&lt;version&gt;/&lt;file&gt;</code>.</li>
