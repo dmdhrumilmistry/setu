@@ -61,7 +61,8 @@ android {
 
     sourceSets {
         getByName("minified") {
-            java.srcDir("src/debug/java")
+            // Not `java`: Kotlin files are compiled only from folders listed here.
+            kotlin.directories += "src/debug/java"
             manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
