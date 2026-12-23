@@ -14,7 +14,10 @@ val setuVersionCode: Int = setuVersion.substringBefore('-').split('.').mapNotNul
 
 android {
     namespace = "io.github.dmdhrumilmistry.setu"
-    compileSdk = 37
+    // Compose 1.13 needs the 37.1 APIs; targetSdk decides how Android treats the app.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.github.dmdhrumilmistry.setu"
