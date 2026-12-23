@@ -24,7 +24,7 @@ func LoadHostKey(dir string) (*nostr.HostKey, error) {
 			return nil, err
 		}
 	}
-	b, err := os.ReadFile(path)
+	b, err := readState(path)
 	if err != nil {
 		return nil, err
 	}

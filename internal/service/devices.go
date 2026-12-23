@@ -108,7 +108,7 @@ func devicesLock(dir string) string { return filepath.Join(dir, "devices.lock") 
 func LoadDevices(dir string) (*DeviceState, error) {
 	path := DevicesPath(dir)
 	st := &DeviceState{Version: devicesVersion, Profiles: map[string]*ProfileDevices{}}
-	b, err := os.ReadFile(path)
+	b, err := readState(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}
@@ -218,10 +218,14 @@ func lockFile(path string) (release func(), err error) {
 	const lockStale = 30 * time.Second
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		var f *os.File
+		err := retryBusy(func() (err error) {
+			f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			return err
+		})
 		if err == nil {
 			f.Close()
-			return func() { os.Remove(path) }, nil
+			return func() { _ = retryBusy(func() error { return os.Remove(path) }) }, nil
 		}
 		if !errors.Is(err, os.ErrExist) {
 			return nil, err

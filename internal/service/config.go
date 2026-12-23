@@ -204,7 +204,7 @@ var ErrChanged = errors.New("the service configuration was changed by another co
 // Load reads the configuration. A missing file is an empty configuration.
 // A file other users can read is refused, as ssh does with private keys.
 func Load(path string) (*Config, error) {
-	b, err := os.ReadFile(path)
+	b, err := readState(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return &Config{Version: configVersion, Profiles: map[string]*Profile{}, loaded: contentID(nil)}, nil
 	}
@@ -247,7 +247,7 @@ func Save(path string, c *Config) error {
 	}
 	defer release()
 	if c.loaded != "" {
-		cur, err := os.ReadFile(path)
+		cur, err := readState(path)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -296,7 +296,7 @@ func writePrivate(path string, b []byte) error {
 	if err := private.Restrict(tmp.Name()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return retryBusy(func() error { return os.Rename(tmp.Name(), path) })
 }
 
 // Names returns the profile names in order.
