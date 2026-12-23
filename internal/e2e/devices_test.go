@@ -113,6 +113,13 @@ func (p *pairStore) Known(fp, binding string) bool {
 	return ok && b == binding
 }
 
+func (p *pairStore) KnownAny(fp string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.known[fp]
+	return ok
+}
+
 func (p *pairStore) Remember(fp, binding string, _ audit.Client) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

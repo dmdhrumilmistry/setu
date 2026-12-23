@@ -198,7 +198,12 @@ func checkAdminOwned(path string) error {
 	if err := checkOnlyAdminsGrant(path, private.Write); err != nil {
 		return err
 	}
-	return checkOnlyAdminsGrant(filepath.Dir(path), private.Replace)
+	// Whoever owns the directory can change its access list at any time.
+	dir := filepath.Dir(path)
+	if err := checkOwner(dir); err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	return checkOnlyAdminsGrant(dir, private.Replace)
 }
 
 func checkOwner(path string) error {

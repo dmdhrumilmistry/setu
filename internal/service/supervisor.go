@@ -61,6 +61,8 @@ type Supervisor struct {
 	// from other goroutines; it is replaced whenever running changes.
 	shares atomic.Pointer[map[string]*runner]
 	events func(history.Event) // connection history (nil: none)
+	// key is the host key in use; the control socket reports its public half.
+	key atomic.Pointer[nostr.HostKey]
 }
 
 type runner struct {
@@ -99,6 +101,11 @@ func (sv *Supervisor) Run(ctx context.Context) error {
 	sv.Log.Printf("setu service %s started (pid %d), config %s", sv.Version, os.Getpid(), ConfigPath(sv.Dir))
 	sv.upd.start(sv)
 
+	// Before the control socket answers, so whoever asks for the key gets it.
+	if err := sv.loadHostKey(); err != nil {
+		sv.Log.Printf("host key: %v", err)
+	}
+
 	// Connection history and the control socket feed `setu dashboard`.
 	// Neither is needed to serve, so a failure is logged, not fatal.
 	hctx, hcancel := context.WithCancel(context.Background())
@@ -118,7 +125,7 @@ func (sv *Supervisor) Run(ctx context.Context) error {
 	tick := time.NewTicker(pollInterval)
 	defer tick.Stop()
 	for {
-		st := statKey(ConfigPath(sv.Dir))
+		st := statKey(ConfigPath(sv.Dir)) + " " + statKey(HostKeyPath(sv.Dir))
 		if st != lastStat || time.Since(lastReconcile) >= sv.interval() {
 			lastStat, lastReconcile = st, time.Now()
 			sv.reconcile(ctx)
@@ -233,6 +240,17 @@ func (sv *Supervisor) reconcile(ctx context.Context) {
 		}
 	}
 
+	// A key that cannot be read stops new shares, not running ones; it is
+	// tried again on every pass.
+	if err := sv.loadHostKey(); err != nil {
+		if sv.key.Load() == nil {
+			sv.logOnce("not serving any profile: %v", err)
+			return
+		}
+		sv.logOnce("still using the host key read earlier: %v", err)
+	}
+	key := sv.key.Load()
+
 	now := time.Now()
 	desired := map[string]string{}
 	for _, name := range cfg.Names() {
@@ -248,7 +266,7 @@ func (sv *Supervisor) reconcile(ctx context.Context) {
 			sv.logOnce("profile %s: %v (not served)", name, err)
 			continue
 		}
-		desired[name] = fingerprint([]any{p, pol.Hash()})
+		desired[name] = fingerprint([]any{p, pol.Hash(), key.Public()})
 	}
 	for name, r := range sv.running {
 		if fp, ok := desired[name]; !ok || fp != r.fp {
@@ -267,7 +285,7 @@ func (sv *Supervisor) reconcile(ctx context.Context) {
 		sv.running[name] = r
 		go func(name string, p *Profile, al *audit.Logger) {
 			defer close(r.done)
-			sv.serve(rctx, r, name, p, al, pol)
+			sv.serve(rctx, r, name, p, al, pol, key)
 		}(name, cfg.Profiles[name], sv.audit)
 	}
 }
@@ -329,6 +347,27 @@ func (sv *Supervisor) Shares() []host.Status {
 	return out
 }
 
+// HostKey is the public half of the key the running profiles prove
+// themselves with (control.HostKeyer).
+func (sv *Supervisor) HostKey() string {
+	if k := sv.key.Load(); k != nil {
+		return k.Public()
+	}
+	return ""
+}
+
+// loadHostKey reads the host key, creating it the first time.
+func (sv *Supervisor) loadHostKey() error {
+	k, err := LoadHostKey(sv.Dir)
+	if err != nil {
+		return err
+	}
+	if old := sv.key.Swap(k); old != nil && old.Public() != k.Public() {
+		sv.Log.Printf("%s changed: links given out before no longer work", HostKeyPath(sv.Dir))
+	}
+	return nil
+}
+
 // Session returns the running share of a profile (control.Handler).
 func (sv *Supervisor) Session(profile string) (*host.Session, error) {
 	m := sv.shares.Load()
@@ -342,7 +381,7 @@ func (sv *Supervisor) Session(profile string) (*host.Session, error) {
 
 // serve runs one profile's command, restarting it with backoff whenever it
 // exits, until ctx ends or the keys expire.
-func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Profile, al *audit.Logger, pol *policy.Policy) {
+func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Profile, al *audit.Logger, pol *policy.Policy, key *nostr.HostKey) {
 	if !p.ExpiresAt.IsZero() {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, p.ExpiresAt)
@@ -351,11 +390,6 @@ func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Prof
 	out := &prefixWriter{l: sv.Log, prefix: name + ": "}
 	backoff := minBackoff
 	for {
-		key, err := LoadHostKey(sv.Dir)
-		if err != nil {
-			sv.Log.Printf("profile %s: %v", name, err)
-			return
-		}
 		cfg, err := hostConfig(name, p, pol, key)
 		if err != nil {
 			sv.Log.Printf("profile %s: %v", name, err)
@@ -365,8 +399,7 @@ func (sv *Supervisor) serve(ctx context.Context, r *runner, name string, p *Prof
 		if !p.NoNotify {
 			cfg.Notify = sv.notify
 		}
-		store := &deviceStore{dir: sv.Dir, profile: name, logf: out.printf, now: time.Now, pol: pol, idle: pol.DeviceIdle(time.Duration(p.DeviceIdle)), password: passwordID(p.Password)}
-		store.prune()
+		store := &deviceStore{dir: sv.Dir, profile: name, logf: out.printf, now: time.Now, pol: pol, idle: pol.DeviceIdle(time.Duration(p.DeviceIdle)), password: p.Password}
 		cfg.Devices = store
 		// Block and allow lists live in their own file, read when it
 		// changes, so editing them never restarts a profile.

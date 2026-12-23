@@ -58,22 +58,29 @@ func servicePair(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	printProfile(name, p, person)
-	printPairing(name, code, exp, p, person)
+	host := hostPublic(st.dir)
+	printProfile(name, host, p, person)
+	printPairing(name, host, code, exp, p, person)
 	if _, ok := service.RunningPID(service.LockPath(st.dir)); !ok {
 		fmt.Fprintln(os.Stderr, "\nThe service is not running: start it with `setu service install` (or `setu service run`).")
 	}
 	return 0, nil
 }
 
-// forgetDevices removes a profile's devices that became known the way how.
+// forgetDevices removes a profile's devices that became known the way how. It
+// must run after the profile with its new password was saved: a host that
+// still has the old one stops remembering devices only then.
 func forgetDevices(dir, name, how string) error {
-	return service.UpdateDevices(dir, func(ds *service.DeviceState) error {
+	err := service.UpdateDevices(dir, func(ds *service.DeviceState) error {
 		if n := ds.Profile(name).Forget("", how); n > 0 {
 			fmt.Fprintf(os.Stderr, "%s: forgot %d device(s) that had proved the old password\n", name, n)
 		}
 		return nil
 	})
+	if err != nil {
+		return fmt.Errorf("the password was changed, but devices that proved the old one are still known: %w\nRemove them with `setu service device remove --all %s`", err, name)
+	}
+	return nil
 }
 
 func serviceDevice(args []string) (int, error) {
@@ -245,7 +252,8 @@ func serviceAuth(args []string) (int, error) {
 			return 1, err
 		}
 	}
-	printProfile(name, p, "")
+	host := hostPublic(st.dir)
+	printProfile(name, host, p, "")
 	if mode == service.AuthDevices {
 		fmt.Fprintf(os.Stderr, "\nDevices already known keep working. Let a new one in with `setu service pair %s`.\n", name)
 	}

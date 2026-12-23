@@ -249,7 +249,9 @@ verification code for it.</p>
 <ul>
 <li>fails decryption,</li>
 <li>is more than ±2 minutes old,</li>
-<li>repeats a <code>(pubkey, sid)</code> pair it has already seen (replay),</li>
+<li>repeats a <code>(pubkey, sid)</code> pair it has already seen (replay). It never makes a
+second connection, but while that client has not answered, the host sends it
+the same offer again (at most 10 times), because relays can lose the first,</li>
 <li>arrives faster than the hello rate limit allows,</li>
 <li>is an answer from a pubkey other than the one that sent the hello.</li>
 </ul>

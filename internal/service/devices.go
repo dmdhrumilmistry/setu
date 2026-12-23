@@ -2,8 +2,6 @@ package service
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,21 +50,6 @@ type Device struct {
 	How      string    `json:"how"` // HowPairing, HowPassword or HowManual
 	Added    time.Time `json:"added"`
 	LastSeen time.Time `json:"last_seen,omitzero"`
-	// Password names the password a HowPassword device proved
-	// (passwordID), so it stops counting once the password is changed. The
-	// running host may still be admitting people with the old one at that
-	// moment, so forgetting the devices then is not enough.
-	Password string `json:"password,omitempty"`
-}
-
-// passwordID names a password verifier without revealing anything about the
-// password: its salt is random and fresh for every password that is set.
-func passwordID(v *secure.PasswordVerifier) string {
-	if v == nil {
-		return ""
-	}
-	h := sha256.Sum256(append([]byte("setu/v1/password-id\n"), v.Salt...))
-	return hex.EncodeToString(h[:8])
 }
 
 // How a device became known.
@@ -248,43 +231,26 @@ type deviceStore struct {
 	dir, profile string
 	logf         func(format string, args ...any)
 	now          func() time.Time
-	pol          *policy.Policy // MaxPairingTime, MaxDevicesPerProfile
-	idle         time.Duration  // forget devices unused for this long (0 = never)
-	password     string         // passwordID of the profile's password ("" = none)
+	pol          *policy.Policy           // MaxPairingTime, MaxDevicesPerProfile
+	idle         time.Duration            // forget devices unused for this long (0 = never)
+	password     *secure.PasswordVerifier // the password this profile's host asks for (nil = none)
 }
 
-// current reports whether what dev proved to become known still counts.
-// Devices remembered before the id was recorded have none.
-func (d *deviceStore) current(dev *Device) bool {
-	return dev.How != HowPassword || d.password == "" || dev.Password == "" || dev.Password == d.password
-}
-
-// prune removes devices that proved a password the profile no longer has.
-func (d *deviceStore) prune() {
-	st, err := LoadDevices(d.dir)
-	if err != nil || st.Profiles[d.profile] == nil {
-		return // reported when the devices are used
+// passwordCurrent reports whether the profile still has the password this
+// host asks for. After a change the host may admit people with the old one
+// for a moment, and must not remember their devices then: the command that
+// changed it saves the profile first and forgets the devices second, so
+// with devices.lock held this check leaves no gap.
+func (d *deviceStore) passwordCurrent() error {
+	cfg, err := Load(ConfigPath(d.dir))
+	if err != nil {
+		return err
 	}
-	old := func(pd *ProfileDevices) (fps []string) {
-		for fp, dev := range pd.Devices {
-			if !d.current(dev) {
-				fps = append(fps, fp)
-			}
-		}
-		return fps
+	p := cfg.Profiles[d.profile]
+	if p == nil || p.Password == nil || d.password == nil || !bytes.Equal(p.Password.Salt, d.password.Salt) || !bytes.Equal(p.Password.Key, d.password.Key) {
+		return errors.New("the profile's password was changed")
 	}
-	if len(old(st.Profiles[d.profile])) == 0 {
-		return
-	}
-	if err := UpdateDevices(d.dir, func(st *DeviceState) error {
-		pd := st.Profile(d.profile)
-		for _, fp := range old(pd) {
-			delete(pd.Devices, fp)
-		}
-		return nil
-	}); err != nil {
-		d.logf("devices: %v", err)
-	}
+	return nil
 }
 
 // admitted reports whether fp is within the managed policy's limit on
@@ -303,14 +269,19 @@ func (d *deviceStore) admitted(pd *ProfileDevices, fp string) bool {
 	return before < d.pol.MaxDevicesPerProfile
 }
 
-func (d *deviceStore) Known(fp, binding string) bool {
+func (d *deviceStore) Known(fp, binding string) bool { return d.known(fp, &binding) }
+
+func (d *deviceStore) KnownAny(fp string) bool { return d.known(fp, nil) }
+
+// known reports whether fp may join through binding (nil: through any link).
+func (d *deviceStore) known(fp string, binding *string) bool {
 	st, err := LoadDevices(d.dir)
 	if err != nil {
 		d.logf("devices: %v", err)
 		return false
 	}
 	dev := st.Profiles[d.profile]
-	if dev == nil || dev.Devices[fp] == nil || dev.Devices[fp].Binding != binding || !d.current(dev.Devices[fp]) {
+	if dev == nil || dev.Devices[fp] == nil || (binding != nil && dev.Devices[fp].Binding != *binding) {
 		return false
 	}
 	if !d.admitted(dev, fp) {
@@ -349,7 +320,19 @@ func (d *deviceStore) stale(dev *Device) bool {
 }
 
 func (d *deviceStore) Remember(fp, binding string, c audit.Client) error {
-	return d.add(fp, binding, HowPassword, c)
+	return UpdateDevices(d.dir, func(st *DeviceState) error {
+		if err := d.passwordCurrent(); err != nil {
+			return err
+		}
+		pd := st.Profile(d.profile)
+		if pd.Devices[fp] == nil {
+			if err := d.pol.DeviceRoom(len(pd.Devices)); err != nil {
+				return err
+			}
+		}
+		pd.Devices[fp] = d.device(binding, HowPassword, c)
+		return nil
+	})
 }
 
 func (d *deviceStore) Pairing() *secure.PasswordVerifier {
@@ -383,28 +366,11 @@ func (d *deviceStore) Pair(v *secure.PasswordVerifier, fp, binding string, c aud
 	})
 }
 
-func (d *deviceStore) add(fp, binding, how string, c audit.Client) error {
-	return UpdateDevices(d.dir, func(st *DeviceState) error {
-		pd := st.Profile(d.profile)
-		if pd.Devices[fp] == nil {
-			if err := d.pol.DeviceRoom(len(pd.Devices)); err != nil {
-				return err
-			}
-		}
-		pd.Devices[fp] = d.device(binding, how, c)
-		return nil
-	})
-}
-
 func (d *deviceStore) device(binding, how string, c audit.Client) *Device {
 	now := d.now().UTC()
 	name := []rune(c.Device.Summary()) // self-reported and sanitized: a label, nothing more
 	if len(name) > 64 {
 		name = name[:64]
 	}
-	dev := &Device{Name: strings.TrimSpace(string(name)), Binding: binding, How: how, Added: now, LastSeen: now}
-	if how == HowPassword {
-		dev.Password = d.password
-	}
-	return dev
+	return &Device{Name: strings.TrimSpace(string(name)), Binding: binding, How: how, Added: now, LastSeen: now}
 }

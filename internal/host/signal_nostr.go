@@ -42,7 +42,16 @@ type pendingJoin struct {
 	peer      *peer
 	clientPub string
 	room      roomRole
+	offer     proto.Signal // sent again while the client keeps asking
+	sent      time.Time
+	resent    int
 }
+
+// A client repeats its hello every 2 seconds until it has the offer.
+const (
+	offerResendInterval = 1500 * time.Millisecond
+	maxOfferResends     = 10
+)
 
 // serveNostr listens for encrypted join requests on public nostr relays.
 func (s *Session) serveNostr(ctx context.Context) error {
@@ -153,8 +162,20 @@ func (ns *nostrSignaler) onHello(ctx context.Context, ev nostr.Event, rr roomRol
 	key := ev.PubKey + "/" + m.SID
 	ns.mu.Lock()
 	if _, dup := ns.seen[key]; dup {
+		// A retransmission or a replay: no second connection. While the
+		// client has not answered, its offer may have been lost (relays do
+		// not store these events), so send it again.
+		var offer *proto.Signal
+		if pj := ns.pending[m.SID]; pj != nil && pj.clientPub == ev.PubKey && pj.resent < maxOfferResends && time.Since(pj.sent) >= offerResendInterval {
+			pj.resent++
+			pj.sent = time.Now()
+			offer = &pj.offer
+		}
 		ns.mu.Unlock()
-		return // retransmission or replay
+		if offer != nil {
+			go ns.reply(ev.PubKey, rr, *offer)
+		}
+		return
 	}
 	if time.Since(ns.lastHello) < helloInterval {
 		ns.mu.Unlock()
@@ -188,15 +209,16 @@ func (ns *nostrSignaler) answerHello(ctx context.Context, ev nostr.Event, rr roo
 		p.close("offer failed: " + err.Error())
 		return
 	}
+	offer := proto.Signal{Type: proto.SigOffer, SID: m.SID, SDP: sdp, ICE: ns.s.cfg.ICE}
 	ns.mu.Lock()
-	ns.pending[m.SID] = &pendingJoin{peer: p, clientPub: ev.PubKey, room: rr}
+	ns.pending[m.SID] = &pendingJoin{peer: p, clientPub: ev.PubKey, room: rr, offer: offer, sent: time.Now()}
 	ns.mu.Unlock()
 	p.addCloseHook(func() {
 		ns.mu.Lock()
 		delete(ns.pending, m.SID)
 		ns.mu.Unlock()
 	})
-	ns.reply(ev.PubKey, rr, proto.Signal{Type: proto.SigOffer, SID: m.SID, SDP: sdp, ICE: ns.s.cfg.ICE})
+	ns.reply(ev.PubKey, rr, offer)
 }
 
 func (ns *nostrSignaler) onAnswer(ev nostr.Event, m proto.Signal) {

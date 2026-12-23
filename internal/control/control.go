@@ -69,6 +69,8 @@ type Response struct {
 	Error  string        `json:"error,omitempty"`
 	Shares []host.Status `json:"shares,omitempty"`
 	Count  int           `json:"count,omitempty"` // clients disconnected
+	// HostKey is the public half of the service's host key (OpStatus).
+	HostKey string `json:"host_key,omitempty"`
 }
 
 // Handler serves requests: Shares for OpStatus, Session for the others
@@ -78,6 +80,9 @@ type Handler interface {
 	Shares() []host.Status
 	Session(profile string) (*host.Session, error)
 }
+
+// HostKeyer is a Handler that knows the host key its shares use.
+type HostKeyer interface{ HostKey() string }
 
 // pointerName is a file in the state directory naming the socket, when
 // the socket had to live elsewhere because the directory's path is too long
@@ -177,7 +182,7 @@ func handle(c net.Conn, h Handler, logf func(string, ...any)) {
 	dec.DisallowUnknownFields()
 	var resp Response
 	if err := dec.Decode(&req); err != nil {
-		resp.Error = "malformed request"
+		resp.Error = ErrMalformed.Error()
 	} else {
 		resp = serve(req, h, logf)
 	}
@@ -186,7 +191,11 @@ func handle(c net.Conn, h Handler, logf func(string, ...any)) {
 
 func serve(req Request, h Handler, logf func(string, ...any)) Response {
 	if req.Op == OpStatus {
-		return Response{Shares: h.Shares()}
+		resp := Response{Shares: h.Shares()}
+		if k, ok := h.(HostKeyer); ok {
+			resp.HostKey = k.HostKey()
+		}
+		return resp
 	}
 	switch req.Op {
 	case OpDisconnect, OpDisconnectAll, OpDisconnectPerson, OpPause, OpTerminate, OpEnforce:
@@ -233,6 +242,10 @@ func serve(req Request, h Handler, logf func(string, ...any)) Response {
 	return Response{}
 }
 
+// ErrMalformed is what a process answers when it does not understand a
+// request, as a setu from before a new request field does.
+var ErrMalformed = errors.New("malformed request")
+
 // ErrNotRunning means nothing is listening on the socket.
 var ErrNotRunning = errors.New("not running")
 
@@ -260,6 +273,9 @@ func Call(ctx context.Context, dir string, req Request) (Response, error) {
 	var resp Response
 	if err := json.NewDecoder(bufio.NewReader(io.LimitReader(c, maxResponse))).Decode(&resp); err != nil {
 		return Response{}, fmt.Errorf("control socket: %w", err)
+	}
+	if resp.Error == ErrMalformed.Error() {
+		return resp, ErrMalformed
 	}
 	if resp.Error != "" {
 		return resp, errors.New(resp.Error)

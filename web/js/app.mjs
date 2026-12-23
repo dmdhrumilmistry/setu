@@ -802,6 +802,7 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
   };
 
   let gotOffer = false;
+  let unproven = false; // an answer did not come from the host the link names
   let timer = null;
   const done = new Promise((resolve, reject) => {
     pool.subscribe('setu-' + C.hex(C.randomBytes(4)), { kinds: [N.KIND_SIGNAL], '#p': [kp.pub], since: Math.floor(Date.now() / 1000) - 60 }, async (ev) => {
@@ -811,6 +812,7 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
       } catch { return; }
       if (m.sid !== sid) return;
       if (inv.host && !(await N.verifyHost(inv.host, room.id, ev.pubkey, m.host_sig))) {
+        unproven = true;
         log('ignoring an answer that is not from the host named in the invite');
         return; // somebody else who holds the link: keep waiting for the host
       }
@@ -831,7 +833,9 @@ async function joinNostr(inv, gen = state.gen, timeoutMs = 90000) {
   step(`Contacting host through ${relays.length} nostr relays (they only see ciphertext)…`);
   let timeoutTimer;
   const timeout = new Promise((_, reject) => {
-    timeoutTimer = setTimeout(() => reject(new Error('The host did not answer. Is `setu share` still running and the link current?')), timeoutMs);
+    timeoutTimer = setTimeout(() => reject(new Error(unproven
+      ? 'Something answered, but could not prove it is the host this link names. Someone else with the link may be answering, or the host runs an older setu: ask for a new link.'
+      : 'The host did not answer. Is `setu share` still running and the link current?')), timeoutMs);
   });
   try {
     await Promise.race([pool.waitConnected(Math.min(20000, timeoutMs)), timeout]);

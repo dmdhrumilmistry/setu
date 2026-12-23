@@ -78,6 +78,7 @@ Imported by: cmd/setu, internal/dashboard, internal/host, internal/service.
 
 Tests:
 - access_test.go: TestNormalize, TestDecide, TestFileAndChecker
+- store_windows_test.go: TestStoreInSharedDirectory
 
 ## internal/audit
 
@@ -110,7 +111,7 @@ Package client joins a shared terminal from another terminal.
 
 Imported by: cmd/setu, mobile/setukit.
 
-- **client.go** — Package client joins a shared terminal from another terminal.<br>type Options, type DeviceSigner, Options.signer, ErrHostRejected, type HostError, HostError.Error, ErrDetached, ErrResumeRejected, Join, type Conn, Conn.CanResume, Conn.Pos, Conn.Resume, Conn.ResumeToken, DialResume, Conn.SetHidden, Conn.Ping, Conn.SendControl, Conn.Write, Conn.Resize, Conn.Close, sendCtl, Dial, dial, peerConn.stop, newPeer, signalManual, signalNostr, handshake, Conn.attachTerminal, Conn.serve, Conn.ended, Conn.reconnect, drain, pipedNewlines
+- **client.go** — Package client joins a shared terminal from another terminal.<br>type Options, type DeviceSigner, Options.signer, ErrUnprovenHost, ErrHostRejected, type HostError, HostError.Error, ErrDetached, ErrResumeRejected, Join, type Conn, Conn.CanResume, Conn.Pos, Conn.Resume, Conn.ResumeToken, DialResume, Conn.SetHidden, Conn.Ping, Conn.SendControl, Conn.Write, Conn.Resize, Conn.Close, sendCtl, Dial, dial, peerConn.stop, newPeer, signalManual, signalNostr, handshake, Conn.attachTerminal, Conn.serve, Conn.ended, Conn.reconnect, drain, pipedNewlines
 - **device.go** — LocalInfo describes this device for the host's audit log.<br>LocalInfo, localZone, DeviceKeyPath, LoadDeviceKey, deviceID
 
 Tests:
@@ -122,7 +123,7 @@ Package control is the local channel between the processes that host shares (the
 
 Imported by: cmd/setu, internal/dashboard, internal/service.
 
-- **control.go** — Package control is the local channel between the processes that host shares (the service supervisor, background shares) and `setu dashboard`.<br>OpStatus, OpDisconnect, OpDisconnectAll, OpDisconnectPerson, OpPause, OpTerminate, OpEnforce, SocketName, type Request, type Response, type Handler, Listen, SocketPath, listen, Serve, handle, serve, ErrNotRunning, Call
+- **control.go** — Package control is the local channel between the processes that host shares (the service supervisor, background shares) and `setu dashboard`.<br>OpStatus, OpDisconnect, OpDisconnectAll, OpDisconnectPerson, OpPause, OpTerminate, OpEnforce, SocketName, type Request, type Response, type Handler, type HostKeyer, Listen, SocketPath, listen, Serve, handle, serve, ErrMalformed, ErrNotRunning, Call
 - **peer_darwin.go** — checkPeer refuses a connection from another user (LOCAL_PEERCRED).<br>checkPeer
 - **peer_linux.go** — checkPeer refuses a connection from another user (SO_PEERCRED).<br>checkPeer
 - **peer_other.go** — checkPeer relies on the directory alone where the OS does not report a socket peer's user: on Windows the state directory's ACL admits only the user, SYSTEM and administrators.<br>checkPeer
@@ -155,6 +156,7 @@ Imported by: cmd/setu.
 - **server.go** — Package dashboard is `setu dashboard`: a local web page for watching and managing this computer's service profiles and background shares, with analytics from the connection history.<br>type Options, type Server, New, Server.Listen, Server.Serve, Server.Handler, Server.guard, Server.asset, Server.login, Server.sessionInfo, Server.logout, Server.authed, Server.sameOrigin, readJSON, writeJSON, writeErr, randomToken, hashID
 
 Tests:
+- oldhost_test.go: TestDisconnectPersonFromOldService
 - server_test.go: TestListenLoopbackOnly, TestHostHeaderAndHeaders, TestLoginIsOneTime, TestWrongTokensDisableLogin, TestChangesNeedCSRFAndOrigin, TestActions, TestSessionExpiry, TestStateHasNoSecrets, TestAnalyze, TestAccessAndShareActions
 
 ## internal/desktop
@@ -199,11 +201,12 @@ Package history keeps a small local record of who connected to this computer's s
 
 Imported by: cmd/setu, internal/dashboard, internal/host, internal/service.
 
-- **history.go** — Package history keeps a small local record of who connected to this computer's shares and when, for `setu dashboard`.<br>SessionStart, SessionEnd, Connect, Reconnect, Disconnect, AuthFailure, Lockout, Rejected, Paired, InviteDisabled, Dashboard, type Event, FileName, type Store, Open, Store.Path, Store.Append, Store.Read, readFile, clean, Store.Writer
+- **history.go** — Package history keeps a small local record of who connected to this computer's shares and when, for `setu dashboard`.<br>SessionStart, SessionEnd, Connect, Reconnect, Disconnect, AuthFailure, Lockout, Rejected, Paired, InviteDisabled, Dashboard, type Event, FileName, type Store, Open, Store.Path, Store.Append, open, Store.Read, readFile, clean, Store.Writer
 - **perm.go** — checkPrivate refuses a history file that other users can access: it says who connected from where, so it gets the same care as service.log.<br>checkPrivate
 
 Tests:
 - history_test.go: TestAppendRead, TestCleanFields, TestRotate, TestRefusesSharedFile, TestWriter
+- history_windows_test.go: TestHistoryInSharedDirectory
 
 ## internal/host
 
@@ -212,7 +215,7 @@ Package host shares a local PTY with remote peers over WebRTC.
 Imported by: cmd/setu, internal/control, internal/dashboard, internal/service.
 
 - **desktop.go** — DesktopConfig configures a desktop share.<br>type DesktopConfig, desktopShare.inputProblem, Session.startDesktop, Session.hostOS, screenControl, Session.readyPeers, Session.broadcastScreen, Session.broadcastInfo, Session.broadcastClipboard, peer.sendClipboard, screenSink.SendFrame, audioSink.SendAudio, Session.audioStopped, peer.setAudio, peer.joinDesktop, peer.leaveDesktop, peer.onDesktopMessage, peer.receiveClipboard, peer.sendHostClipboard, peer.selectDisplay, peer.inputFailed
-- **devices.go** — Devices remembers devices that proved the session's secret (its password, or a pairing code), so they can join again without it.<br>type Devices, type Pairer, newMemoryDevices, memoryDevices.Known, memoryDevices.Remember, Session.secret, Session.deviceAuth, Session.knownDevice, Session.dropRevoked
+- **devices.go** — Devices remembers devices that proved the session's secret (its password, or a pairing code), so they can join again without it.<br>type Devices, type Pairer, newMemoryDevices, memoryDevices.Known, memoryDevices.KnownAny, memoryDevices.Remember, Session.secret, Session.deviceAuth, Session.knownDevice, Session.stillKnown, Session.dropRevoked
 - **idle.go** — idleWarning is how long before an idle disconnect the client is warned.<br>peer.touch, Session.idleLoop, peer.checkIdle
 - **peer.go** — newPeer registers a peer after checking admission.<br>Session.newPeer, peer.isReady, peer.offer, peer.acceptAnswer, peer.onOpen, peer.onMessage, peer.binding, peer.login, peer.markRemembered, peer.refuse, peer.resume, peer.activate, peer.sendControl, peer.sendOutput, peer.close, peer.addCloseHook, peer.auditClient
 - **pty.go** — ptyProcess is a command running attached to a pseudo terminal: a Unix PTY (creack/pty) or a Windows pseudo console (ConPTY).
@@ -222,7 +225,7 @@ Imported by: cmd/setu, internal/control, internal/dashboard, internal/service.
 - **resume.go** — Resume tickets let a client whose connection dropped (a phone switching networks, a laptop waking from sleep) reconnect to the same session without typing the password or being approved again, and without being refuse...<br>ticket.live, Session.hasTicket, Session.claimTicket, Session.issueTicket, Session.releaseTicket, Session.revokeTicket, Session.revokeDropped, Session.liveTicketsLocked, Session.gcTickets, Session.gcTicketsLocked, Session.dropIdle, Session.idlePeers
 - **session.go** — Package host shares a local PTY with remote peers over WebRTC.<br>type Invite, type Key, type Config, type Session, New, Session.logf, Session.debugf, Session.Run, Session.waitExit, Session.Idle, Session.endAudit, Session.passwordPrompt, Session.attachLocal, Session.pumpOutput, Session.appendRing, Session.waitDrain, Session.writeInput, Session.resize, Session.recordingFile, Session.commandLine, Session.kind, Session.maintain, Session.admit, Session.stillOpen, Session.openLocked, Session.roomLocked, Session.authFailed, Session.stopAccepting, Session.approve, Session.notify, Session.what, orNone, Session.broadcastExit, Session.closeAll, stdinRouter.run, stdinRouter.input, question.add, stdinRouter.setForward, stdinRouter.setEcho, stdinRouter.ask
 - **signal_manual.go** — serveManual performs one copy/paste offer/answer exchange.<br>Session.serveManual
-- **signal_nostr.go** — serveNostr listens for encrypted join requests on public nostr relays.<br>Session.serveNostr, nostrSignaler.handle, nostrSignaler.onHello, nostrSignaler.answerHello, nostrSignaler.onAnswer, nostrSignaler.reply
+- **signal_nostr.go** — A client repeats its hello every 2 seconds until it has the offer.<br>Session.serveNostr, nostrSignaler.handle, nostrSignaler.onHello, nostrSignaler.answerHello, nostrSignaler.onAnswer, nostrSignaler.reply
 - **status.go** — Status is a point-in-time view of a share for the local dashboard.<br>type Status, type ClientStatus, Session.Status, peer.status, ErrNoClient, Session.Disconnect, Session.event, Session.clientEvent, peer.subject, Session.allowed, Session.refuseBlocked, Session.Enforce, Session.DisconnectAll, Session.DisconnectPerson, Session.Pause, Session.Terminate
 - **termios_bsd.go** — termiosPasswordMode reads the terminal mode through the PTY master, which shares the line discipline settings of the command's side.<br>termiosPasswordMode
 - **termios_linux.go** — termiosPasswordMode reads the terminal mode through the PTY master, which shares the line discipline settings of the command's side.<br>termiosPasswordMode
@@ -316,7 +319,7 @@ Imported by: internal/access, internal/history, internal/policy, internal/servic
 
 Tests:
 - private_unix_test.go: TestCheckAndRestrict
-- private_windows_test.go: TestCheckAndRestrict
+- private_windows_test.go: TestCheckAndRestrict, TestCheckAdviceWorks
 
 ## internal/proc
 
@@ -384,9 +387,9 @@ Imported by: cmd/setu, internal/dashboard.
 - **config.go** — Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit...<br>type Config, type Profile, type DesktopProfile, Profile.Label, type PersonalKey, type Duration, Duration.MarshalJSON, Duration.UnmarshalJSON, MaxClientsLimit, ValidName, Dir, ConfigPath, LockPath, LogPath, EnsureDir, ErrChanged, Load, Save, contentID, writePrivate, Config.Names, Config.Get, newKey, Profile.NewKeys, Profile.Rotate, Profile.restartExpiry, Profile.AddPersonalKey, Profile.People, Profile.Validate, Profile.CheckPolicy, Profile.Active, Profile.ICE, Profile.relays, Profile.AuthMode, AuthDevices, AuthPassword, AuthNone, type Link, Profile.Links, fingerprint
 - **console_other.go** — DetachConsole is only needed on Windows.<br>DetachConsole
 - **console_windows.go** — DetachConsole releases the console window Task Scheduler opened for the supervisor, so it runs without a visible window.<br>DetachConsole
-- **devices.go** — DeviceState is the content of devices.json.<br>type DeviceState, type ProfileDevices, type Device, passwordID, HowPairing, HowPassword, HowManual, type Pairing, Binding, BindingLabel, DevicesPath, devicesLock, LoadDevices, UpdateDevices, DeviceState.Profile, ProfileDevices.Fingerprints, ProfileDevices.ActivePairing, ProfileDevices.Forget, lockFile, deviceStore.current, deviceStore.prune, deviceStore.admitted, deviceStore.Known, deviceStore.stale, deviceStore.Remember, deviceStore.Pairing, deviceStore.Pair, deviceStore.add, deviceStore.device
+- **devices.go** — DeviceState is the content of devices.json.<br>type DeviceState, type ProfileDevices, type Device, HowPairing, HowPassword, HowManual, type Pairing, Binding, BindingLabel, DevicesPath, devicesLock, LoadDevices, UpdateDevices, DeviceState.Profile, ProfileDevices.Fingerprints, ProfileDevices.ActivePairing, ProfileDevices.Forget, lockFile, deviceStore.passwordCurrent, deviceStore.admitted, deviceStore.Known, deviceStore.KnownAny, deviceStore.known, deviceStore.stale, deviceStore.Remember, deviceStore.Pairing, deviceStore.Pair, deviceStore.device
 - **doctor.go** — Finding is one result of `setu doctor`.<br>type Finding, LevelFail, LevelWarn, LevelInfo, Profile.Findings
-- **hostkey.go** — HostKeyPath locates the key that proves to clients that they reached this computer (see nostr.HostKey).<br>HostKeyPath, LoadHostKey, createHostKey
+- **hostkey.go** — HostKeyPath locates the key that proves to clients that they reached this computer (see nostr.HostKey).<br>HostKeyPath, LoadHostKey, ErrNoHostProof, HostPublic, createHostKey
 - **install.go** — Unit describes what autostart should run.<br>type Unit, Unit.Args, Unit.env, run, writeFile
 - **install_darwin.go** — Install writes and loads a launchd agent for the current user.<br>plistPath, xmlEscape, renderPlist, guiDomain, Install, Uninstall, AutostartStatus
 - **install_linux.go** — systemdQuote quotes one word for an ExecStart= or Environment= line.<br>unitPath, systemdQuote, renderSystemd, Install, Uninstall, AutostartStatus
@@ -394,7 +397,7 @@ Imported by: cmd/setu, internal/dashboard.
 - **install_windows.go** — renderTask builds a Task Scheduler definition that starts the supervisor at logon, in the user's session, with no time limit (the default kills tasks after 72 hours) and least privilege.<br>xmlEscape, renderTask, utf16File, Install, Uninstall, AutostartStatus
 - **ops.go** — DefaultPairFor is how long a pairing code works unless told otherwise: long enough to pick up the other device, short enough not to linger.<br>DefaultPairFor, ErrExpired, SetEnabled, RotateKeys, updateProfile, tryUpdateProfile, NewPairing, StartPairing, RemoveDevice
 - **perm.go** — checkPrivate refuses a secrets file that other users can access.<br>checkPrivate
-- **supervisor.go** — Supervisor serves every active profile in one directory.<br>type Supervisor, runner.idle, Supervisor.Run, Supervisor.interval, statKey, Supervisor.reconcile, Supervisor.logOnce, runner.stop, Supervisor.stopAll, Supervisor.publish, Supervisor.Shares, Supervisor.Session, Supervisor.serve, hostConfig, prefixWriter.printf, prefixWriter.Write, acquireLock, RunningPID, OpenLog
+- **supervisor.go** — Supervisor serves every active profile in one directory.<br>type Supervisor, runner.idle, Supervisor.Run, Supervisor.interval, statKey, Supervisor.reconcile, Supervisor.logOnce, runner.stop, Supervisor.stopAll, Supervisor.publish, Supervisor.Shares, Supervisor.HostKey, Supervisor.loadHostKey, Supervisor.Session, Supervisor.serve, hostConfig, prefixWriter.printf, prefixWriter.Write, acquireLock, RunningPID, OpenLog
 
 Tests:
 - autoupdate_test.go: TestRestartWhenReplacedAndIdle, TestUpdatesEnabled
@@ -402,7 +405,7 @@ Tests:
 - desktop_test.go: TestDesktopProfileValidate, TestDesktopProfilePolicy, TestDesktopHostConfig
 - devices_test.go: TestDeviceStorePairing, TestDeviceStorePolicy, TestForget, TestDeviceStoreForgetsIdleDevices
 - doctor_test.go: TestFindings
-- hardening_test.go: TestSaveRefusesLostUpdate, TestUpdateProfileConcurrently, TestDevicesForgottenWithTheirPassword, TestDeviceLimitLowered, TestLoadHostKey, TestSupervisorPolicyWithBrokenConfig
+- hardening_test.go: TestSaveRefusesLostUpdate, TestUpdateProfileConcurrently, TestDevicesForgottenWithTheirPassword, TestDeviceLimitLowered, TestLoadHostKey, TestSupervisorPolicyWithBrokenConfig, TestSupervisorHostKey, TestHostPublicWithoutService
 - install_darwin_test.go: TestRenderPlist
 - install_linux_test.go: TestRenderSystemd
 - install_windows_test.go: TestRenderTask

@@ -346,7 +346,10 @@ restarts only when nobody is connected and no session can be resumed.</p>
 <li><code>DisableUpdate</code>: for organizations that deploy setu themselves. <code>setu upgrade</code>
 is refused and the service never updates.</li>
 <li><code>UpdateVersion</code>: pin a version for the whole fleet, or roll back to an older
-one. The service and <code>setu upgrade</code> install exactly that version.</li>
+one. The service and <code>setu upgrade</code> install exactly that version. Versions up
+to v0.6.1 cannot prove the host key that newer links name (<code>h=…</code>), so newer
+clients refuse them through such a link: after rolling back that far, hand
+out the links the older version prints.</li>
 <li><code>UpdateURL</code>: fetch releases from an internal mirror instead of GitHub. The
 mirror needs GitHub's layout: <code>&lt;base&gt;/latest</code> and
 <code>&lt;base&gt;/download/&lt;version&gt;/&lt;file&gt;</code>.</li>

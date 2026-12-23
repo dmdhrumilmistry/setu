@@ -665,7 +665,34 @@ func (b *localBackend) disconnect(ctx context.Context, source string, client int
 
 func (b *localBackend) disconnectPerson(ctx context.Context, source, name string) (int, error) {
 	resp, err := b.call(ctx, source, control.Request{Op: control.OpDisconnectPerson, Person: name})
-	return resp.Count, err
+	if !errors.Is(err, control.ErrMalformed) {
+		return resp.Count, err
+	}
+	// The share still runs a setu from before this request (it restarts into
+	// an update only when nobody is connected): do what can be done there.
+	resp, err = b.call(ctx, source, control.Request{Op: control.OpStatus})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var failed error
+	_, profile, _ := strings.Cut(source, ":")
+	for _, sh := range resp.Shares {
+		if sh.Profile != "" && sh.Profile != profile {
+			continue
+		}
+		for _, c := range sh.Clients {
+			if !c.Personal || c.Name != name {
+				continue
+			}
+			if err := b.disconnect(ctx, source, c.ID); err != nil {
+				failed = err
+				continue
+			}
+			n++
+		}
+	}
+	return n, failed
 }
 
 // call sends req to the process that hosts source.

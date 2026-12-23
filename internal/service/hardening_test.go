@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -110,42 +112,77 @@ func TestUpdateProfileConcurrently(t *testing.T) {
 	}
 }
 
-// A device that proved an earlier password must prove the new one, even if
-// the host remembered it after the password was changed.
-func TestDevicesForgottenWithTheirPassword(t *testing.T) {
-	old, _ := secure.NewPasswordVerifier("old password")
-	changed, _ := secure.NewPasswordVerifier("new password")
-	const phone, tablet = "aaaa-bbbb-cccc-dddd-eeee", "1111-2222-3333-4444-5555"
-	ctl := Binding("", proto.RoleControl)
-
-	d, _ := newStore(t, nil)
-	d.password = passwordID(old)
-	if err := d.Remember(phone, ctl, audit.Client{}); err != nil {
+// savePassword gives d's profile a password, as the CLI does: the profile
+// first, then the devices that proved the one before.
+func savePassword(t *testing.T, d *deviceStore, password string) *secure.PasswordVerifier {
+	t.Helper()
+	v, err := secure.NewPasswordVerifier(password)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !d.Known(phone, ctl) {
-		t.Fatal("not remembered")
+	cfg, err := Load(ConfigPath(d.dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.Profiles[d.profile]
+	if p == nil {
+		p = sharedProfile(t)
+		cfg.Profiles[d.profile] = p
+	}
+	p.Password = v
+	if err := Save(ConfigPath(d.dir), cfg); err != nil {
+		t.Fatal(err)
 	}
 	if err := UpdateDevices(d.dir, func(st *DeviceState) error {
-		st.Profile(d.profile).Devices[tablet] = &Device{Binding: ctl, How: HowPairing, Added: d.now()}
+		st.Profile(d.profile).Forget("", HowPassword)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	after := &deviceStore{dir: d.dir, profile: d.profile, logf: t.Logf, now: d.now, password: passwordID(changed)}
-	if after.Known(phone, ctl) {
-		t.Error("a device that proved the old password is still admitted")
+	return v
+}
+
+// The running host goes on for a moment after a password change, and must
+// not remember a device that proved the old password then.
+func TestDevicesForgottenWithTheirPassword(t *testing.T) {
+	const phone, tablet = "aaaa-bbbb-cccc-dddd-eeee", "1111-2222-3333-4444-5555"
+	ctl, view := Binding("", proto.RoleControl), Binding("", proto.RoleView)
+
+	d, _ := newStore(t, nil)
+	d.password = savePassword(t, d, "old password")
+	if err := d.Remember(phone, ctl, audit.Client{}); err != nil {
+		t.Fatal(err)
 	}
-	if !after.Known(tablet, ctl) {
-		t.Error("a paired device was refused because the password changed")
+	if !d.Known(phone, ctl) || d.Known(phone, view) || !d.KnownAny(phone) || d.KnownAny(tablet) {
+		t.Fatal("the device was not remembered for its link only")
 	}
-	after.prune()
-	st, err := LoadDevices(d.dir)
+	changed := savePassword(t, d, "new password")
+	if d.KnownAny(phone) {
+		t.Error("a device that proved the old password is still known")
+	}
+	if err := d.Remember(phone, ctl, audit.Client{}); err == nil || d.KnownAny(phone) {
+		t.Errorf("a device that proved the old password was remembered after the change (%v)", err)
+	}
+	after := &deviceStore{dir: d.dir, profile: d.profile, logf: t.Logf, now: d.now, password: changed}
+	if err := after.Remember(phone, ctl, audit.Client{}); err != nil || !after.Known(phone, ctl) {
+		t.Errorf("a device that proved the new password was not remembered (%v)", err)
+	}
+
+	// setu 0.6 refuses fields it does not know, and rolling back is supported.
+	b, err := os.ReadFile(DevicesPath(d.dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if devs := st.Profiles[d.profile].Devices; devs[phone] != nil || devs[tablet] == nil {
-		t.Errorf("after prune: %v", devs)
+	var raw struct {
+		Profiles map[string]struct{ Devices map[string]map[string]any }
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for k := range raw.Profiles[d.profile].Devices[phone] {
+		if !slices.Contains([]string{"name", "binding", "how", "added", "last_seen"}, k) {
+			t.Errorf("devices.json has a field %q that setu 0.6 refuses", k)
+		}
 	}
 }
 
@@ -257,5 +294,81 @@ func TestSupervisorPolicyWithBrokenConfig(t *testing.T) {
 	defer cancelShort()
 	if err := dialAndEcho(short, t, p.ControlKey, r.URL(), "", "x"); err == nil {
 		t.Fatal("still served against the policy")
+	}
+}
+
+// A damaged host key stops serving only until it is fixed, and a new key
+// reaches the running profiles and the links.
+func TestSupervisorHostKey(t *testing.T) {
+	t.Parallel()
+	r := relaytest.New()
+	defer r.Close()
+	dir := t.TempDir()
+	p := sharedProfile(t)
+	p.Relays = []string{r.URL()}
+	if err := Save(ConfigPath(dir), &Config{Profiles: map[string]*Profile{"echo": p}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePrivate(HostKeyPath(dir), []byte("junk")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	logs := &syncBuf{}
+	keys := make(chan string, 8)
+	sv := &Supervisor{Dir: dir, Version: "test", Log: log.New(logs, "", 0), every: 200 * time.Millisecond,
+		loadPolicy: func() (*policy.Policy, error) { return &policy.Policy{}, nil },
+		hostHook: func(c *host.Config) {
+			c.ICE = []proto.ICEServer{}
+			keys <- c.HostKey.Public()
+		}}
+	done := make(chan error, 1)
+	go func() { done <- sv.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	served := func(what string) string {
+		t.Helper()
+		select {
+		case k := <-keys:
+			return k
+		case <-time.After(20 * time.Second):
+			t.Fatalf("not served %s:\n%s", what, logs.String())
+			return ""
+		}
+	}
+	for end := time.Now().Add(20 * time.Second); !strings.Contains(logs.String(), "not serving any profile"); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("a damaged key was not reported:\n%s", logs.String())
+		}
+	}
+	if k, err := HostPublic(dir); !errors.Is(err, ErrNoHostProof) {
+		t.Errorf("a link would name key %q, which the service does not prove (%v)", k, err)
+	}
+	if err := os.Remove(HostKeyPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	first := served("after the damaged key was deleted")
+	if k, err := HostPublic(dir); err != nil || k != first {
+		t.Errorf("links name key %q, the service uses %q (%v)", k, first, err)
+	}
+	if err := os.Remove(HostKeyPath(dir)); err != nil {
+		t.Fatal(err)
+	}
+	second := served("with a new key")
+	if second == first {
+		t.Error("the profile restarted with the old key")
+	}
+	if k, err := HostPublic(dir); err != nil || k != second {
+		t.Errorf("links name key %q, the service uses %q (%v)", k, second, err)
+	}
+}
+
+func TestHostPublicWithoutService(t *testing.T) {
+	dir := t.TempDir()
+	k, err := HostPublic(dir)
+	if err != nil || k == "" {
+		t.Fatalf("no key for links while no service runs: %v", err)
+	}
+	if again, err := HostPublic(dir); err != nil || again != k {
+		t.Errorf("a different key the second time (%v)", err)
 	}
 }

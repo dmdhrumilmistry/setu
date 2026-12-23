@@ -28,6 +28,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/dmdhrumilmistry/setu/internal/private"
 )
 
 // Event kinds.
@@ -119,7 +121,7 @@ func (s *Store) Append(e Event) error {
 		// is losing one generation early, never a corrupt line.
 		_ = os.Rename(s.path, s.path+".1")
 	}
-	f, err := os.OpenFile(s.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	f, err := open(s.path)
 	if err != nil {
 		return err
 	}
@@ -132,6 +134,24 @@ func (s *Store) Append(e Event) error {
 		err = cerr
 	}
 	return err
+}
+
+// open opens the history for appending. A new file gets an access list of its
+// own: on Windows it would otherwise take its directory's, which can admit
+// other users (SETU_SERVICE_DIR), and checkPrivate would refuse it.
+func open(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := private.Restrict(path); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 // Read returns the events at or after since, oldest first. Lines that do

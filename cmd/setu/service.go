@@ -418,13 +418,14 @@ func serviceAdd(args []string) (int, error) {
 	if err := st.save(name); err != nil {
 		return 1, err
 	}
-	printProfile(name, p, "")
+	host := hostPublic(st.dir)
+	printProfile(name, host, p, "")
 	if p.RequireDevice {
 		code, exp, err := newPairing(st.dir, name, *pairFor)
 		if err != nil {
 			return 1, err
 		}
-		printPairing(name, code, exp, p, "")
+		printPairing(name, host, code, exp, p, "")
 	}
 	if *desktopMode {
 		printDesktopServiceNotes()
@@ -478,7 +479,7 @@ func newPairing(dir, name string, d time.Duration) (code string, expires time.Ti
 
 // printPairing shows a new pairing code, and a pairing link that carries it
 // (person's control link, or the shared one), so a phone pairs with one scan.
-func printPairing(name, code string, expires time.Time, p *service.Profile, person string) {
+func printPairing(name, host, code string, expires time.Time, p *service.Profile, person string) {
 	until := expires.Local().Format("15:04")
 	key := p.ControlKey
 	if k := p.PersonalKeys[person]; k != nil {
@@ -492,7 +493,7 @@ func printPairing(name, code string, expires time.Time, p *service.Profile, pers
 		}
 	}
 	if key != "" {
-		l := link.Build(p.WebURL, link.Invite{Secret: key, Relays: p.Relays, Pairing: code, Host: hostPublic()})
+		l := link.Build(p.WebURL, link.Invite{Secret: key, Relays: p.Relays, Pairing: code, Host: host})
 		printLink(os.Stderr, "\x1b[1;32mPAIRING link\x1b[0m - scan it on the device you want to use; works once, until "+until+":", l)
 	}
 	fmt.Fprintf(os.Stderr, "\n\x1b[1mPAIRING CODE  %s\x1b[0m  (one device, until %s)\n", code, until)
@@ -548,24 +549,24 @@ func printDesktopServiceNotes() {
 
 // hostPublic returns the host key's public half for links. Without it the
 // links still work, but cannot prove which computer answers, so say so.
-func hostPublic() string {
-	dir, err := service.Dir()
+func hostPublic(dir string) string {
+	k, err := service.HostPublic(dir)
 	if err == nil {
-		k, kerr := service.LoadHostKey(dir)
-		if kerr == nil {
-			return k.Public()
-		}
-		err = kerr
+		return k
 	}
-	fmt.Fprintf(os.Stderr, "\nWARNING: %v\nThe links below do not identify this computer.\n", err)
+	fmt.Fprintf(os.Stderr, "\nWARNING: %v.\nThe links below work, but do not identify this computer.\n", err)
+	if errors.Is(err, service.ErrNoHostProof) {
+		fmt.Fprintln(os.Stderr, "After an update the service restarts by itself once nobody has been connected for two minutes;\n"+
+			"then print the links again with `setu service link`. If this stays, see `setu service status`.")
+	}
 	return ""
 }
 
 // printProfile prints a profile's links (only person's, if person is set)
 // and its security settings.
-func printProfile(name string, p *service.Profile, person string) {
+func printProfile(name, host string, p *service.Profile, person string) {
 	fmt.Fprintf(os.Stderr, "\nProfile %s: %s\n", name, p.Label())
-	for _, l := range p.Links(hostPublic()) {
+	for _, l := range p.Links(host) {
 		if person != "" && l.Person != person {
 			continue
 		}
@@ -664,7 +665,8 @@ func serviceLink(args []string) (int, error) {
 			return 1, fmt.Errorf("%s has no personal key on %s (see `setu service key list %s`)", person, args[0], args[0])
 		}
 	}
-	printProfile(args[0], p, person)
+	host := hostPublic(st.dir)
+	printProfile(args[0], host, p, person)
 	return 0, nil
 }
 
@@ -703,7 +705,8 @@ func serviceKey(args []string) (int, error) {
 		if err := st.save(rest[0]); err != nil {
 			return 1, err
 		}
-		printProfile(rest[0], p, rest[1])
+		host := hostPublic(st.dir)
+		printProfile(rest[0], host, p, rest[1])
 		return 0, nil
 	case "remove", "rm", "revoke":
 		if len(rest) != 2 {
@@ -781,10 +784,6 @@ func serviceRotate(args []string) (int, error) {
 		if p.Password, err = profilePassword(*passwordStdin, st.pol.MinPassword(servicePasswordMin)); err != nil {
 			return 1, err
 		}
-		// Devices that proved the old password must prove the new one.
-		if err := forgetDevices(st.dir, name, service.HowPassword); err != nil {
-			return 1, err
-		}
 	}
 	now := time.Now()
 	if err := p.Rotate(now); err != nil {
@@ -794,8 +793,16 @@ func serviceRotate(args []string) (int, error) {
 	if err := st.save(name); err != nil {
 		return 1, err
 	}
+	if *newPassword || *passwordStdin {
+		// Devices that proved the old password must prove the new one. Only
+		// now: until the profile was saved, the host could remember more.
+		if err := forgetDevices(st.dir, name, service.HowPassword); err != nil {
+			return 1, err
+		}
+	}
 	fmt.Fprintln(os.Stderr, "New keys created for everyone; the old links no longer work.")
-	printProfile(name, p, "")
+	host := hostPublic(st.dir)
+	printProfile(name, host, p, "")
 	return 0, nil
 }
 

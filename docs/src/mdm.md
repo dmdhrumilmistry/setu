@@ -110,7 +110,10 @@ restarts only when nobody is connected and no session can be resumed.
 * `DisableUpdate`: for organizations that deploy setu themselves. `setu upgrade`
   is refused and the service never updates.
 * `UpdateVersion`: pin a version for the whole fleet, or roll back to an older
-  one. The service and `setu upgrade` install exactly that version.
+  one. The service and `setu upgrade` install exactly that version. Versions up
+  to v0.6.1 cannot prove the host key that newer links name (`h=…`), so newer
+  clients refuse them through such a link: after rolling back that far, hand
+  out the links the older version prints.
 * `UpdateURL`: fetch releases from an internal mirror instead of GitHub. The
   mirror needs GitHub's layout: `<base>/latest` and
   `<base>/download/<version>/<file>`.

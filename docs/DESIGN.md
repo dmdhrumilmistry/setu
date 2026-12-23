@@ -110,7 +110,9 @@ The host drops any message that:
 
 * fails decryption,
 * is more than ±2 minutes old,
-* repeats a `(pubkey, sid)` pair it has already seen (replay),
+* repeats a `(pubkey, sid)` pair it has already seen (replay). It never makes a
+  second connection, but while that client has not answered, the host sends it
+  the same offer again (at most 10 times), because relays can lose the first,
 * arrives faster than the hello rate limit allows,
 * is an answer from a pubkey other than the one that sent the hello.
 

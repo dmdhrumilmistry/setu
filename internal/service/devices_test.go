@@ -72,6 +72,7 @@ func TestDeviceStorePolicy(t *testing.T) {
 		t.Error("a pairing code beyond MaxPairingTime was offered")
 	}
 	ctl := Binding("", proto.RoleControl)
+	d.password = savePassword(t, d, "a password")
 	if err := d.Remember("aaaa-bbbb-cccc-dddd-eeee", ctl, audit.Client{}); err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +102,7 @@ func TestDeviceStoreForgetsIdleDevices(t *testing.T) {
 	d, now := newStore(t, nil)
 	d.idle = 24 * time.Hour
 	ctl := Binding("", proto.RoleControl)
+	d.password = savePassword(t, d, "a password")
 	if err := d.Remember("aaaa-bbbb-cccc-dddd-eeee", ctl, audit.Client{}); err != nil {
 		t.Fatal(err)
 	}

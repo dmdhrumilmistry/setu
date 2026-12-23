@@ -106,15 +106,23 @@ func Check(path string) error {
 	if err != nil {
 		return err
 	}
+	var names, remove []string
 	for _, sid := range sids {
 		// S-1-3-4 (OWNER RIGHTS) is the owner; S-1-15-* are the user's own
 		// sandboxed apps, not other accounts.
 		if s := sid.String(); sid.Equals(me) || s == "S-1-3-4" || strings.HasPrefix(s, "S-1-15-") {
 			continue
 		}
-		return fmt.Errorf(`%s is accessible by other users (%s); run: icacls "%s" /inheritance:r /grant:r "%%USERNAME%%:F" "*S-1-5-18:F" "*S-1-5-32-544:F"`, path, Name(sid), path)
+		names = append(names, Name(sid))
+		remove = append(remove, `"*`+sid.String()+`"`)
 	}
-	return nil
+	if len(names) == 0 {
+		return nil
+	}
+	// SIDs only: they need no variable, which cmd and PowerShell write
+	// differently, and are the same in every language.
+	return fmt.Errorf(`%s is accessible by other users (%s); run: icacls "%s" /inheritance:r /remove:g %s /grant:r "*%s:F" "*S-1-5-18:F" "*S-1-5-32-544:F"`,
+		path, strings.Join(names, ", "), path, strings.Join(remove, " "), me)
 }
 
 // CheckInfo is Check for a file already open.

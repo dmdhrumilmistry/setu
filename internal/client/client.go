@@ -73,6 +73,10 @@ func (o Options) signer() DeviceSigner {
 	return o.Signer
 }
 
+// ErrUnprovenHost means that something answered the join, but did not prove
+// that it is the host the invite names.
+var ErrUnprovenHost = errors.New("something answered, but could not prove it is the host this link names (someone else with the link may be answering, or the host runs an older setu: ask for a new link)")
+
 // ErrHostRejected is wrapped by the error of a join the host refused during
 // signaling (an invite that is disabled, full or blocks this client).
 var ErrHostRejected = errors.New("host rejected the connection")
@@ -494,6 +498,7 @@ func signalNostr(ctx context.Context, secretStr, hostKey string, relays []string
 	}
 
 	var gotOffer sync.Once
+	var unproven atomic.Bool // an answer did not come from the host the link names
 	pool.Subscribe("setu-"+secure.RandomID(4), nostr.Filter{
 		Kinds: []int{nostr.KindSignal},
 		P:     []string{kp.Pub},
@@ -509,6 +514,7 @@ func signalNostr(ctx context.Context, secretStr, hostKey string, relays []string
 		}
 		if hostKey != "" && !nostr.VerifyHost(hostKey, room.ID, ev.PubKey, m.HostSig) {
 			// Somebody else who holds the link. Keep waiting for the host.
+			unproven.Store(true)
 			debugf("ignoring an answer that is not from the host named in the invite")
 			return
 		}
@@ -560,6 +566,9 @@ func signalNostr(ctx context.Context, secretStr, hostKey string, relays []string
 		case <-ticker.C:
 			send(hello)
 		case <-ctx.Done():
+			if unproven.Load() {
+				return nil, fmt.Errorf("%w: %w", ErrUnprovenHost, ctx.Err())
+			}
 			return nil, fmt.Errorf("host did not answer (is `setu share` running and the link current?): %w", ctx.Err())
 		}
 	}

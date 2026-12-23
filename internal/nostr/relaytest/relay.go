@@ -20,6 +20,9 @@ type Relay struct {
 	conns map[*client]bool
 	// Events counts events accepted.
 	Events int
+	// Drop, if set before the relay is used, makes it lose the events it
+	// reports true for (they still count as accepted).
+	Drop func(ev nostr.Event) bool
 }
 
 type client struct {
@@ -123,6 +126,9 @@ func (r *Relay) handle(c *client, data []byte) {
 			return
 		}
 		c.write([]any{"OK", ev.ID, true, ""})
+		if r.Drop != nil && r.Drop(ev) {
+			return
+		}
 		r.mu.Lock()
 		r.Events++
 		conns := make([]*client, 0, len(r.conns))

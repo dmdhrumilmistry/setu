@@ -427,7 +427,7 @@ func (p *peer) resume(c proto.Control) {
 			return
 		}
 	}
-	if err == nil && (p.s.cfg.RequireDevice || t.remembered) && !p.s.knownDevice(t.deviceFP, p.binding()) {
+	if err == nil && (p.s.cfg.RequireDevice || t.remembered) && !p.s.stillKnown(t.deviceFP, p.binding()) {
 		// The device was removed since it joined: the ticket dies with it.
 		p.s.revokeTicket(p)
 		if old != nil {
@@ -467,7 +467,7 @@ func (p *peer) activate(t *ticket, pos *int64) {
 			p.s.refuseBlocked(p, why)
 			return
 		}
-		if p.remembered && !p.s.knownDevice(p.deviceFP, p.binding()) {
+		if p.remembered && !p.s.stillKnown(p.deviceFP, p.binding()) {
 			p.refuse("this device was removed from the host")
 			return
 		}
@@ -493,17 +493,17 @@ func (p *peer) activate(t *ticket, pos *int64) {
 		p.refuse(err.Error())
 		return
 	}
-	if t == nil && s.cfg.Once {
-		// In the same critical section as the check above, so two
-		// handshakes finishing together cannot both use the invite.
-		// stopAccepting below reports it.
-		s.onceUsed = true
-	}
 	p.mu.Lock()
 	if p.state != stateApproving {
 		p.mu.Unlock()
 		s.mu.Unlock()
-		return
+		return // gone while the host was asked: it does not use up the invite
+	}
+	if t == nil && s.cfg.Once {
+		// In the same critical section as openLocked above, so two
+		// handshakes finishing together cannot both use the invite.
+		// stopAccepting below reports it.
+		s.onceUsed = true
 	}
 	// The input recorder is set in the same critical section as the state,
 	// so no keystroke can reach the PTY unaudited.
