@@ -47,7 +47,9 @@ node android/test/terminal-page.mjs            # the terminal page (needs playwr
 ```
 
 CI (`.github/workflows/android.yml`) runs all of this on pull requests and
-keeps the debug APK as a build artifact.
+keeps the debug APK as a build artifact. It also runs `test/emulator.sh` on an
+emulator against a real share, with the `minified` build: shrunk and optimized
+like a release, plus the debug build's hook that lets the test open an invite.
 
 ## Releases
 

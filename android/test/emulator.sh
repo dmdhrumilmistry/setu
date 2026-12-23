@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the debug APK on an Android emulator against a real `setu share` over
+# Runs the app (the minified build, or a debug one) on an Android emulator against a real `setu share` over
 # the public relays, the way a person would use it, and saves screenshots
 # and the log to android/build/emulator/: the host list, the terminal with
 # live output, typing, the terminal after the screen was off (output must
