@@ -23,6 +23,9 @@ class SetuApp : Application() {
     lateinit var sessions: SessionRegistry
         private set
 
+    /** The terminal that was on screen when Android stopped the app, until it is shown again. */
+    private var interrupted: String? = null
+
     private val _locked = MutableStateFlow(false)
     /** Covered by the lock screen until biometrics or the screen lock succeed. */
     val locked: StateFlow<Boolean> = _locked.asStateFlow()
@@ -45,7 +48,12 @@ class SetuApp : Application() {
         sessions.watchNetwork()
         // Sessions Android stopped the app in the middle of.
         sessions.restore()
+        // Read once per process: a later screen of this one is not a restart.
+        interrupted = prefs.takeInterrupted()
     }
+
+    /** The computer whose terminal to go back to, if its session was resumed. */
+    fun takeInterrupted(): String? = interrupted.also { interrupted = null }?.takeIf { sessions.session(it) != null }
 
     fun unlocked() {
         _locked.value = false

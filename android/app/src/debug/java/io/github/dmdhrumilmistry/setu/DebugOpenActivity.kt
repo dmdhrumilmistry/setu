@@ -5,7 +5,7 @@ import android.os.Bundle
 import io.github.dmdhrumilmistry.setu.ui.TerminalActivity
 
 /**
- * Debug builds only, for the emulator test: saves the invite in the "link"
+ * Debug and minified (test) builds only, for the emulator test: saves the invite in the "link"
  * extra and opens its terminal, as a user who scanned it would. It also
  * turns off Hide terminals, so the test can take screenshots.
  */

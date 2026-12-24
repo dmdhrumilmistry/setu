@@ -169,7 +169,31 @@ class Prefs(context: Context) {
         _settings.value = s
     }
 
+    /**
+     * The computer whose terminal is on screen right now, kept so that it
+     * can be told apart afterwards that the app was stopped while the
+     * terminal was showing (see [takeInterrupted]).
+     */
+    fun setShowing(hostId: String?) = sp.edit().putString("showing", hostId).apply()
+
+    /**
+     * The terminal that was on screen when Android stopped the app, once.
+     * Android does this with an app in use when Play services restarts, as it
+     * does to update itself: the WebView holds fonts from it, and an app is
+     * stopped along with a provider it uses. Android then forgets the screen
+     * in front and shows the one below, the list of computers.
+     *
+     * Not twice within a minute, in case the terminal itself is what fails.
+     */
+    fun takeInterrupted(now: Long = System.currentTimeMillis()): String? {
+        val id = sp.getString("showing", null) ?: return null
+        val last = sp.getLong("interruptedAt", 0)
+        sp.edit().remove("showing").putLong("interruptedAt", now).apply()
+        return id.takeIf { now - last !in 0..<INTERRUPTED_AGAIN_MS }
+    }
+
     companion object {
+        private const val INTERRUPTED_AGAIN_MS = 60_000L
         val FONT_SIZES = 9..24
     }
 }

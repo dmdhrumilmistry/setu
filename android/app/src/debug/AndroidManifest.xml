@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: a hook for the emulator test (android/test/emulator.sh).
+<!-- Debug and minified (test) builds only: a hook for the emulator test (android/test/emulator.sh).
      Release builds do not contain it, and the permission lets only adb (or
      the system) start it, not other apps on the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
