@@ -94,12 +94,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: steps.key.outputs.skip != '1'
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: steps.key.outputs.skip != '1'
         with:
           cache-disabled: true # a release builds from nothing a pull request wrote
@@ -124,7 +124,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/mobile"
           cp "$apk" "$RUNNER_TEMP/mobile/setu-${TAG}-android.apk"
           rm -f "$RUNNER_TEMP/release.jks"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.key.outputs.skip != '1'
         with:
           name: mobile-android
@@ -162,7 +162,7 @@ jobs:
           mkdir -p build/ipa/Payload "$RUNNER_TEMP/mobile"
           cp -R build/Setu.xcarchive/Products/Applications/Setu.app build/ipa/Payload/
           (cd build/ipa && zip -qry "$RUNNER_TEMP/mobile/setu-${TAG}-ios-unsigned.ipa" Payload)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-ios
           path: ${{ runner.temp }}/mobile/*.ipa
@@ -190,7 +190,7 @@ jobs:
           cache: false # a release builds from nothing another run wrote
       - run: go test -count=1 ./...
       - name: the phone apps (when they built)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: mobile-*
