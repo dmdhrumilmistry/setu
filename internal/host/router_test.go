@@ -2,6 +2,7 @@ package host
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -28,45 +29,51 @@ func TestPromptNeedsAWholeLine(t *testing.T) {
 		{"Ctrl-C", "y\x03", 'n'},
 		{"a command, then yes", "make\ry\r", 'y'},
 	} {
+		// A fake clock: on a stalled CI machine the prompt could otherwise
+		// time out before the test gets to type.
 		t.Run(tc.name, func(t *testing.T) {
-			r := &stdinRouter{}
-			type result struct {
-				c  byte
-				ok bool
-			}
-			got := make(chan result, 1)
-			go func() {
-				c, ok := r.ask(400 * time.Millisecond)
-				got <- result{c, ok}
-			}()
-			time.Sleep(150 * time.Millisecond)
-			for i := range tc.typed {
-				r.input([]byte{tc.typed[i]})
-			}
-			if res := <-got; res.c != tc.want || res.ok != (tc.want != 0) {
-				t.Fatalf("typed %q: answer %q, %v; want %q", tc.typed, res.c, res.ok, tc.want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				r := &stdinRouter{}
+				type result struct {
+					c  byte
+					ok bool
+				}
+				got := make(chan result, 1)
+				go func() {
+					c, ok := r.ask(400 * time.Millisecond)
+					got <- result{c, ok}
+				}()
+				time.Sleep(150 * time.Millisecond)
+				for i := range tc.typed {
+					r.input([]byte{tc.typed[i]})
+				}
+				if res := <-got; res.c != tc.want || res.ok != (tc.want != 0) {
+					t.Fatalf("typed %q: answer %q, %v; want %q", tc.typed, res.c, res.ok, tc.want)
+				}
+			})
 		})
 	}
 }
 
 // What was already being typed when the prompt appeared goes to the command.
 func TestPromptGrace(t *testing.T) {
-	var toCommand []byte
-	r := &stdinRouter{forward: func(b []byte) { toCommand = append(toCommand, b...) }}
-	done := make(chan bool, 1)
-	go func() {
-		_, ok := r.ask(300 * time.Millisecond)
-		done <- ok
-	}()
-	time.Sleep(50 * time.Millisecond)
-	r.input([]byte("y\r"))
-	if <-done {
-		t.Fatal("input typed before the prompt could be read answered it")
-	}
-	if string(toCommand) != "y\r" {
-		t.Fatalf("the command got %q", toCommand)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var toCommand []byte
+		r := &stdinRouter{forward: func(b []byte) { toCommand = append(toCommand, b...) }}
+		done := make(chan bool, 1)
+		go func() {
+			_, ok := r.ask(300 * time.Millisecond)
+			done <- ok
+		}()
+		time.Sleep(50 * time.Millisecond)
+		r.input([]byte("y\r"))
+		if <-done {
+			t.Fatal("input typed before the prompt could be read answered it")
+		}
+		if string(toCommand) != "y\r" {
+			t.Fatalf("the command got %q", toCommand)
+		}
+	})
 }
 
 // A command that cannot be stopped must not keep its clients connected.

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dmdhrumilmistry/setu/internal/audit"
+	"github.com/dmdhrumilmistry/setu/internal/claudeapp"
 	"github.com/dmdhrumilmistry/setu/internal/link"
 	"github.com/dmdhrumilmistry/setu/internal/policy"
 	"github.com/dmdhrumilmistry/setu/internal/proto"
@@ -249,6 +250,7 @@ func serviceAdd(args []string) (int, error) {
 	display := fs.Int("display", -1, "with --desktop: display to share, by number (0 = first); -1 = the primary display")
 	fps := fs.Int("fps", 0, "with --desktop: maximum frames per second (1-60; 0 = default)")
 	audio := fs.Bool("audio", false, "with --desktop: also share this computer's sound with clients that turn it on")
+	claudeApp := fs.Bool("claude-app", false, "when the command is Claude Code: also show the session in the Claude app and at claude.ai/code (Claude Code's Remote Control, through Anthropic)")
 	fs.Usage = func() {
 		fmt.Fprint(os.Stderr, "Usage: setu service add [flags] <name> [--] command [args...]\n       setu service add --desktop [flags] <name>\n\n")
 		fs.PrintDefaults()
@@ -268,6 +270,15 @@ func serviceAdd(args []string) (int, error) {
 	}
 	if *audio && !*desktopMode {
 		return 2, errors.New("--audio is for --desktop profiles")
+	}
+	if *claudeApp {
+		if *desktopMode {
+			return 2, errors.New("--claude-app is for profiles that run Claude Code, not --desktop")
+		}
+		var err error
+		if command, err = claudeapp.Enable(command, name); err != nil {
+			return 2, err
+		}
 	}
 	if err := service.ValidName(name); err != nil {
 		return 1, err
@@ -429,6 +440,9 @@ func serviceAdd(args []string) (int, error) {
 	}
 	if *desktopMode {
 		printDesktopServiceNotes()
+	}
+	if *claudeApp {
+		printClaudeApp()
 	}
 	startService(st.dir, *noInstall)
 	return 0, nil

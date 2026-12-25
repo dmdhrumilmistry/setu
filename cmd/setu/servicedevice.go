@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/dmdhrumilmistry/setu/internal/claudeapp"
 	"github.com/dmdhrumilmistry/setu/internal/proto"
 	"github.com/dmdhrumilmistry/setu/internal/secure"
 	"github.com/dmdhrumilmistry/setu/internal/service"
@@ -269,6 +270,7 @@ func serviceSet(args []string) (int, error) {
 	validFor := fs.Duration("valid-for", 0, "how long keys last from the next `setu service rotate` (0 = never)")
 	alerts := fs.String("notify", "on", "desktop notification on this computer when someone connects: on or off")
 	audio := fs.String("audio", "on", "desktop profiles: share this computer's sound with clients that turn it on: on or off")
+	claudeApp := fs.String("claude-app", "on", "profiles that run Claude Code: also show the session in the Claude app and at claude.ai/code: on or off")
 	fs.Usage = func() {
 		fmt.Fprint(os.Stderr, "Usage: setu service set [flags] <name>\n\nChanges only the settings you pass.\n\n")
 		fs.PrintDefaults()
@@ -294,6 +296,9 @@ func serviceSet(args []string) (int, error) {
 	if changed["audio"] && *audio != "on" && *audio != "off" {
 		return 2, fmt.Errorf("--audio %q: want on or off", *audio)
 	}
+	if changed["claude-app"] && *claudeApp != "on" && *claudeApp != "off" {
+		return 2, fmt.Errorf("--claude-app %q: want on or off", *claudeApp)
+	}
 	st, err := loadService()
 	if err != nil {
 		return 1, err
@@ -301,6 +306,16 @@ func serviceSet(args []string) (int, error) {
 	p, err := st.cfg.Get(name)
 	if err != nil {
 		return 1, err
+	}
+	if changed["claude-app"] {
+		if *claudeApp == "on" {
+			p.Command, err = claudeapp.Enable(p.Command, name)
+		} else {
+			p.Command, err = claudeapp.Disable(p.Command)
+		}
+		if err != nil {
+			return 1, err
+		}
 	}
 	if changed["audio"] {
 		if p.Desktop == nil {
@@ -335,8 +350,11 @@ func serviceSet(args []string) (int, error) {
 	if err := st.save(name); err != nil {
 		return 1, err
 	}
-	if changed["idle-timeout"] || changed["max-clients"] || changed["device-idle"] || changed["notify"] || changed["audio"] {
+	if changed["idle-timeout"] || changed["max-clients"] || changed["device-idle"] || changed["notify"] || changed["audio"] || changed["claude-app"] {
 		fmt.Fprintf(os.Stderr, "%s restarts with the new settings; anyone connected reconnects to a fresh session.\n", name)
+	}
+	if changed["claude-app"] && *claudeApp == "on" {
+		printClaudeApp()
 	}
 	if changed["valid-for"] {
 		fmt.Fprintf(os.Stderr, "The new key lifetime starts with `setu service rotate %s`.\n", name)
