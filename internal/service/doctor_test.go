@@ -8,7 +8,7 @@ import (
 
 func TestFindings(t *testing.T) {
 	now := time.Now()
-	p := &Profile{Enabled: true, ControlKey: "x", MaxClients: 1}
+	p := &Profile{Command: []string{"claude", "--remote-control=claude"}, Enabled: true, ControlKey: "x", MaxClients: 1}
 	pd := &ProfileDevices{Devices: map[string]*Device{"aaaa-bbbb-cccc-dddd-eeee": {Added: now.Add(-60 * 24 * time.Hour)}}}
 	got := map[string]string{}
 	for _, f := range p.Findings("claude", pd, now) {
@@ -21,6 +21,7 @@ func TestFindings(t *testing.T) {
 		"stays connected indefinitely":         LevelWarn,
 		"lost device keeps access":             LevelWarn,
 		"has not joined since":                 LevelWarn,
+		"reachable from the Claude app":        LevelInfo,
 	}
 	for frag, level := range want {
 		found := false

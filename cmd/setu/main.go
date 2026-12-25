@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dmdhrumilmistry/setu/internal/audit"
+	"github.com/dmdhrumilmistry/setu/internal/claudeapp"
 	"github.com/dmdhrumilmistry/setu/internal/client"
 	"github.com/dmdhrumilmistry/setu/internal/daemon"
 	"github.com/dmdhrumilmistry/setu/internal/host"
@@ -59,6 +60,7 @@ Examples:
   setu share -d --password -- claude      run in the background, get your shell back
   setu share --audit-endpoint https://otel.example.com -- claude
                                           send an audit log of connections and commands
+  setu share --claude-app -- claude       also show the session in the Claude app
   setu join 'https://…/#k=…'              join from a terminal instead of a browser
   setu desktop --password --view-link     remote desktop in the browser, plus a watch-only link
 
@@ -135,6 +137,24 @@ func (l *listFlag) Set(v string) error {
 	return nil
 }
 
+// workDirName names a session after the project directory it runs in.
+func workDirName() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return filepath.Base(dir)
+}
+
+// printClaudeApp says what --claude-app opens up, and what would silently
+// keep it from working.
+func printClaudeApp() {
+	fmt.Fprintln(os.Stderr, "\n"+claudeapp.Note)
+	if b := claudeapp.Blockers(); len(b) > 0 {
+		fmt.Fprintf(os.Stderr, "\x1b[33mwarning:\x1b[0m the session will not appear there while %s is set: Remote Control needs a claude.ai login (`claude auth login`).\n", strings.Join(b, ", "))
+	}
+}
+
 func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 }
@@ -166,7 +186,7 @@ func serve(sub string, args []string) (int, error) {
 	turn := fs.String("turn", "", "TURN server URL for strict NATs, e.g. turn:turn.example.com:3478")
 	turnUser := fs.String("turn-user", "", "TURN username")
 	webURL := fs.String("web-url", link.DefaultWebURL, "base URL of the web client (empty = print terminal join command only)")
-	headless, display, fps, record, audio := new(bool), new(int), new(int), new(string), new(bool)
+	headless, display, fps, record, audio, claudeApp := new(bool), new(int), new(int), new(string), new(bool), new(bool)
 	if desktopMode {
 		display = fs.Int("display", -1, "display to share, by number (0 = first); -1 = the primary display. Clients can switch displays")
 		fps = fs.Int("fps", 20, "maximum frames per second (1-60)")
@@ -174,6 +194,7 @@ func serve(sub string, args []string) (int, error) {
 	} else {
 		headless = fs.Bool("headless", false, "do not attach this terminal; just serve clients")
 		record = fs.String("record", "", "record the terminal's output to this new file (asciicast v2, mode 0600)")
+		claudeApp = fs.Bool("claude-app", false, "when sharing Claude Code: also show the session in the Claude app and at claude.ai/code (Claude Code's Remote Control, through Anthropic)")
 	}
 	qr := fs.Bool("qr", true, "print a QR code of the invite link")
 	alerts := fs.String("notify", "auto", "desktop notification when someone connects or logins keep failing: auto (when this terminal is not attached, as with -d), on or off")
@@ -219,6 +240,12 @@ func serve(sub string, args []string) (int, error) {
 	default:
 		if len(command) == 0 {
 			command = host.DefaultShell()
+		}
+		if *claudeApp {
+			var err error
+			if command, err = claudeapp.Enable(command, workDirName()); err != nil {
+				return 2, err
+			}
 		}
 		label = strings.Join(command, " ")
 	}
@@ -352,6 +379,9 @@ func serve(sub string, args []string) (int, error) {
 		return 1, err
 	}
 
+	if *claudeApp {
+		printClaudeApp()
+	}
 	if background {
 		return startBackground(fs, sub, label, command, pw)
 	}

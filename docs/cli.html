@@ -201,6 +201,11 @@ can be turned off explicitly, for example <code>--qr=false</code>.</p>
 <td>Record the terminal's output to this new file (asciicast v2, mode 0600). <code>setu share</code> only. See <a href="sharing.html#record-a-session">Record a session</a>.</td>
 </tr>
 <tr>
+<td><code>--claude-app</code></td>
+<td>off</td>
+<td>When sharing Claude Code: also show the session in the Claude app and at claude.ai/code. <code>setu share</code> only. See <a href="claude-code.html#in-the-claude-app-too">In the Claude app too</a>.</td>
+</tr>
+<tr>
 <td><code>--upload-dir PATH</code></td>
 <td><code>~/Downloads/setu</code></td>
 <td>Where files that control clients upload are saved (see <a href="joining.html#uploading-files">Uploading files</a>).</td>
@@ -463,7 +468,7 @@ the terminal), plus:</p>
 </tr>
 <tr>
 <td><code>setu service set [flags] &lt;name&gt;</code></td>
-<td>Change settings in place: <code>--idle-timeout</code>, <code>--max-clients</code>, <code>--device-idle</code>, <code>--valid-for</code> (from the next rotate), <code>--notify on|off</code>, <code>--audio on|off</code> (desktop profiles). Only the flags you pass change.</td>
+<td>Change settings in place: <code>--idle-timeout</code>, <code>--max-clients</code>, <code>--device-idle</code>, <code>--valid-for</code> (from the next rotate), <code>--notify on|off</code>, <code>--audio on|off</code> (desktop profiles), <code>--claude-app on|off</code> (Claude Code profiles). Only the flags you pass change.</td>
 </tr>
 <tr>
 <td><code>setu service list</code></td>
@@ -658,6 +663,11 @@ the terminal), plus:</p>
 <td><code>--audio</code></td>
 <td>off</td>
 <td>With <code>--desktop</code>: also share this computer's sound with viewers who turn it on.</td>
+</tr>
+<tr>
+<td><code>--claude-app</code></td>
+<td>off</td>
+<td>When the command is Claude Code: also show the session in the Claude app, named after the profile. See <a href="claude-code.html#in-the-claude-app-too">In the Claude app too</a>.</td>
 </tr>
 </tbody>
 </table>

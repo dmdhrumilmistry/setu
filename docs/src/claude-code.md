@@ -33,6 +33,36 @@ setu service add --person me --dir ~/projects/my-app claude -- claude
 setu service install
 ```
 
+## In the Claude app too
+
+Claude Code can show a session running on your computer in the Claude app
+(iOS, Android) and at [claude.ai/code](https://claude.ai/code). It calls this
+[Remote Control](https://code.claude.com/docs/en/remote-control).
+`--claude-app` turns it on for the session you share, so you can use the
+native chat from the Claude app and the full terminal from setu, on the same
+conversation:
+
+```sh
+setu share --claude-app --password -- claude
+setu service add --claude-app --person me --dir ~/projects/my-app my-app -- claude
+setu service set my-app --claude-app on      # a profile you already have; off to undo
+```
+
+Look for the session in the app's Code tab. It is named after the project
+folder, or after the profile for the service.
+
+It needs Claude Code signed in to a claude.ai subscription (`claude auth
+login`). API keys, Bedrock, Vertex and LLM gateways do not work, and on Team
+and Enterprise plans an owner must allow Remote Control first. If the session
+does not appear, type `/remote-control` in it: Claude Code says why.
+
+**This is a second way in, and setu does not guard it.** It is off by default
+because, unlike a setu connection, it goes through Anthropic's servers, which
+store the conversation. Whoever is signed in to the same Claude account can
+drive the session; setu's password, pairing, view-only links, `--approve` and
+block lists do not apply, and prompts sent from the app are not in setu's
+[audit log](audit.md). Stopping the share ends both.
+
 ## A safer setup
 
 An agent with a shell on your machine is powerful, and a setu link gives that

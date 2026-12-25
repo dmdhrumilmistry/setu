@@ -101,6 +101,28 @@ Claude Code if it exits and keeps the same link across reboots:</p>
 <pre><code class="language-sh">setu service add --person me --dir ~/projects/my-app claude -- claude
 setu service install
 </code></pre>
+<h2 id="in-the-claude-app-too">In the Claude app too</h2>
+<p>Claude Code can show a session running on your computer in the Claude app
+(iOS, Android) and at <a href="https://claude.ai/code">claude.ai/code</a>. It calls this
+<a href="https://code.claude.com/docs/en/remote-control">Remote Control</a>.
+<code>--claude-app</code> turns it on for the session you share, so you can use the
+native chat from the Claude app and the full terminal from setu, on the same
+conversation:</p>
+<pre><code class="language-sh">setu share --claude-app --password -- claude
+setu service add --claude-app --person me --dir ~/projects/my-app my-app -- claude
+setu service set my-app --claude-app on      # a profile you already have; off to undo
+</code></pre>
+<p>Look for the session in the app's Code tab. It is named after the project
+folder, or after the profile for the service.</p>
+<p>It needs Claude Code signed in to a claude.ai subscription (<code>claude auth login</code>). API keys, Bedrock, Vertex and LLM gateways do not work, and on Team
+and Enterprise plans an owner must allow Remote Control first. If the session
+does not appear, type <code>/remote-control</code> in it: Claude Code says why.</p>
+<p><strong>This is a second way in, and setu does not guard it.</strong> It is off by default
+because, unlike a setu connection, it goes through Anthropic's servers, which
+store the conversation. Whoever is signed in to the same Claude account can
+drive the session; setu's password, pairing, view-only links, <code>--approve</code> and
+block lists do not apply, and prompts sent from the app are not in setu's
+<a href="audit.html">audit log</a>. Stopping the share ends both.</p>
 <h2 id="a-safer-setup">A safer setup</h2>
 <p>An agent with a shell on your machine is powerful, and a setu link gives that
 power to whoever holds it.</p>
@@ -142,6 +164,7 @@ client to resize wins.</li>
     <ul>
       <li class="l2"><a href="#the-quick-way">The quick way</a></li>
       <li class="l2"><a href="#keep-it-running-while-you-are-away">Keep it running while you are away</a></li>
+      <li class="l2"><a href="#in-the-claude-app-too">In the Claude app too</a></li>
       <li class="l2"><a href="#a-safer-setup">A safer setup</a></li>
       <li class="l2"><a href="#tips">Tips</a></li>
     </ul>

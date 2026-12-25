@@ -3,6 +3,8 @@ package service
 import (
 	"fmt"
 	"time"
+
+	"github.com/dmdhrumilmistry/setu/internal/claudeapp"
 )
 
 // Finding is one result of `setu doctor`.
@@ -68,6 +70,9 @@ func (p *Profile) Findings(name string, pd *ProfileDevices, now time.Time) []Fin
 	}
 	if p.Desktop != nil && p.Desktop.Audio {
 		add(LevelInfo, "clients can listen to this computer's sound, including calls and media", "setu service set %s --audio off", name)
+	}
+	if claudeapp.Enabled(p.Command) {
+		add(LevelInfo, "also reachable from the Claude app, where setu's pairing, block lists and audit log do not apply", "setu service set %s --claude-app off", name)
 	}
 	if pd == nil {
 		pd = &ProfileDevices{}

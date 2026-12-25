@@ -20,6 +20,7 @@ import (
 var notForwarded = map[string]bool{
 	"background": true, "d": true, "session-dir": true, "password-stdin": true,
 	"password": true, "headless": true, "qr": true, "link-file": true,
+	"claude-app": true, // already applied to the command
 }
 
 // startBackground re-runs `setu share` (or `setu desktop`) detached from

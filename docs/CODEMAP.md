@@ -8,10 +8,11 @@ Start here to find where something lives, then open only the files you need (gre
 
 | Package | Purpose | Imports (internal) |
 | --- | --- | --- |
-| [`cmd/setu`](#cmd-setu) | Command setu shares a local terminal peer-to-peer over WebRTC. | internal/access, internal/audit, internal/client, internal/control, internal/daemon, internal/dashboard, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/proto, internal/rtc, internal/secure, internal/service, internal/tty, internal/update |
+| [`cmd/setu`](#cmd-setu) | Command setu shares a local terminal peer-to-peer over WebRTC. | internal/access, internal/audit, internal/claudeapp, internal/client, internal/control, internal/daemon, internal/dashboard, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/proto, internal/rtc, internal/secure, internal/service, internal/tty, internal/update |
 | [`internal/access`](#internal-access) | Package access holds the block and allow lists of a share: rules that keep a device, a person or a network out (block) or let only matching clients in (allow). | internal/private, internal/secure |
 | [`internal/audit`](#internal-audit) | Package audit records who did what in a shared terminal and ships it, as OpenTelemetry log records over OTLP/HTTP, to a collector you run. | internal/proto, internal/secure |
 | [`internal/audit/audittest`](#internal-audit-audittest) | Package audittest is an in-process OTLP/HTTP logs collector for tests. |  |
+| [`internal/claudeapp`](#internal-claudeapp) | Package claudeapp makes a shared Claude Code session show up in the Claude app (and claude.ai/code) as well, by turning on Claude Code's own Remote Control in the command setu runs. |  |
 | [`internal/client`](#internal-client) | Package client joins a shared terminal from another terminal. | internal/link, internal/nostr, internal/proto, internal/rtc, internal/secure, internal/tty |
 | [`internal/control`](#internal-control) | Package control is the local channel between the processes that host shares (the service supervisor, background shares) and `setu dashboard`. | internal/host |
 | [`internal/daemon`](#internal-daemon) | Package daemon runs `setu share` detached from the terminal and keeps a small per-user registry of background sessions so they can be listed, inspected and stopped later. | internal/secure |
@@ -31,7 +32,7 @@ Start here to find where something lives, then open only the files you need (gre
 | [`internal/proto`](#internal-proto) | Package proto defines the wire messages exchanged during signaling and on the WebRTC data channel. |  |
 | [`internal/rtc`](#internal-rtc) | Package rtc wraps the pion/webrtc bits shared by host and client. | internal/proto |
 | [`internal/secure`](#internal-secure) | Package secure holds the cryptographic primitives shared by the host, the terminal client and (mirrored in JavaScript) the static web client. |  |
-| [`internal/service`](#internal-service) | Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit... | internal/access, internal/audit, internal/control, internal/daemon, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/private, internal/proc, internal/proto, internal/rtc, internal/secure, internal/update |
+| [`internal/service`](#internal-service) | Package service runs long-lived shares in the background: a per-user supervisor that starts at login, serves every enabled, unexpired profile (a command plus its persistent invite keys) and restarts commands that exit... | internal/access, internal/audit, internal/claudeapp, internal/control, internal/daemon, internal/history, internal/host, internal/link, internal/nostr, internal/notify, internal/policy, internal/private, internal/proc, internal/proto, internal/rtc, internal/secure, internal/update |
 | [`internal/tty`](#internal-tty) | Package tty contains small terminal helpers shared by host and client. |  |
 | [`internal/update`](#internal-update) | Package update installs setu releases in place. | internal/proc |
 | [`mobile/setukit`](#mobile-setukit) | Package setukit is the core of the setu mobile apps, bound to Swift (and Kotlin) with gomobile. | internal/client, internal/link, internal/nostr, internal/proto, internal/secure |
@@ -50,7 +51,7 @@ Command setu shares a local terminal peer-to-peer over WebRTC.
 - **dashboard.go** — runDashboard serves the local dashboard until interrupted.<br>runDashboard, openBrowser
 - **device.go** — runDevice shows or resets this installation's device key, which hosts use to approve this device automatically (setu share --trust-device).<br>runDevice
 - **doctor.go** — runDoctor checks this computer's setu setup (policy, version, service, profiles, devices, keys) and says how to fix each problem.<br>runDoctor
-- **main.go** — Command setu shares a local terminal peer-to-peer over WebRTC.<br>main, type listFlag, listFlag.String, listFlag.Set, signalContext, runShare, runDesktop, serve, uploadDirFor, runJoin, readInvite, writePrivate, notifier
+- **main.go** — Command setu shares a local terminal peer-to-peer over WebRTC.<br>main, type listFlag, listFlag.String, listFlag.Set, workDirName, printClaudeApp, signalContext, runShare, runDesktop, serve, uploadDirFor, runJoin, readInvite, writePrivate, notifier
 - **policycmd.go** — resolveCommand returns command with its program resolved to an absolute path when possible, so path-based policy entries can match.<br>resolveCommand, runPolicy
 - **reexec_unix.go** — reexec replaces this process with exe (same pid, so service managers do not notice a restart).<br>reexec
 - **reexec_windows.go** — reexec starts exe detached and lets this process exit: Windows cannot replace a running process image.<br>reexec
@@ -104,6 +105,17 @@ Tests:
 Package audittest is an in-process OTLP/HTTP logs collector for tests.
 
 - **collector.go** — Package audittest is an in-process OTLP/HTTP logs collector for tests.<br>type Collector, New, Collector.serve, Collector.Fail, Collector.Events, Collector.Headers, Attr, Body
+
+## internal/claudeapp
+
+Package claudeapp makes a shared Claude Code session show up in the Claude app (and claude.ai/code) as well, by turning on Claude Code's own Remote Control in the command setu runs.
+
+Imported by: cmd/setu, internal/service.
+
+- **claudeapp.go** — Package claudeapp makes a shared Claude Code session show up in the Claude app (and claude.ai/code) as well, by turning on Claude Code's own Remote Control in the command setu runs.<br>Note, IsClaude, options, isFlag, Enabled, Enable, Disable, cleanName, Blockers
+
+Tests:
+- claudeapp_test.go: TestEnable, TestDisable, TestBlockers
 
 ## internal/client
 

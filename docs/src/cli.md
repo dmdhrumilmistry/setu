@@ -49,6 +49,7 @@ setu share [flags] [--] [command [args...]]
 | `--notify MODE` | `auto` | Desktop notification on this computer when someone connects, a device pairs, or logins keep failing: `auto` (when this terminal is not attached, as with `-d` or `--headless`), `on` or `off`. |
 | `--link-file PATH` | none | Also write the invite link(s) to PATH (mode 0600). |
 | `--record FILE` | none | Record the terminal's output to this new file (asciicast v2, mode 0600). `setu share` only. See [Record a session](sharing.md#record-a-session). |
+| `--claude-app` | off | When sharing Claude Code: also show the session in the Claude app and at claude.ai/code. `setu share` only. See [In the Claude app too](claude-code.md#in-the-claude-app-too). |
 | `--upload-dir PATH` | `~/Downloads/setu` | Where files that control clients upload are saved (see [Uploading files](joining.md#uploading-files)). |
 | `--no-upload` | off | Do not accept file uploads. |
 | `--verbose` | off | Verbose logging. |
@@ -142,7 +143,7 @@ Ids can be abbreviated to any unique prefix.
 | `setu service device add [--name N] [--person P \| --view] <name> <fingerprint>` | Admit a device without a code. |
 | `setu service device remove <name> <fingerprint>` / `--all` | Stop admitting a device; it is disconnected at once. |
 | `setu service auth [--password-stdin] [--password-every-join] <name> device\|password\|none` | Change how new devices get in. |
-| `setu service set [flags] <name>` | Change settings in place: `--idle-timeout`, `--max-clients`, `--device-idle`, `--valid-for` (from the next rotate), `--notify on\|off`, `--audio on\|off` (desktop profiles). Only the flags you pass change. |
+| `setu service set [flags] <name>` | Change settings in place: `--idle-timeout`, `--max-clients`, `--device-idle`, `--valid-for` (from the next rotate), `--notify on\|off`, `--audio on\|off` (desktop profiles), `--claude-app on\|off` (Claude Code profiles). Only the flags you pass change. |
 | `setu service list` | List profiles. |
 | `setu service link <name> [person]` | Show a profile's links (+ QR), or one person's. |
 | `setu service key add [--view] <name> <person>` | Give one person their own link. |
@@ -187,6 +188,7 @@ Ids can be abbreviated to any unique prefix.
 | `--display N` | `-1` (primary) | With `--desktop`: display to share, by number. |
 | `--fps N` | 20 | With `--desktop`: maximum frames per second, 1 to 60. |
 | `--audio` | off | With `--desktop`: also share this computer's sound with viewers who turn it on. |
+| `--claude-app` | off | When the command is Claude Code: also show the session in the Claude app, named after the profile. See [In the Claude app too](claude-code.md#in-the-claude-app-too). |
 
 ### setu service access
 
